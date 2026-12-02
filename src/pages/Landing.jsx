@@ -9,6 +9,8 @@ const PILLARS = [
 
 const OUTCOMES = ['Choose a career direction', 'Get a prerequisite-first roadmap', 'Build a steady study habit', 'Know your next best step']
 
+const TIMELINE_LANES = ['Goal selected', 'Skills mapped', 'Practice verified', 'Next step unlocked']
+
 export default function Landing() {
   const navigate = useNavigate()
   const { profile, progress } = useApp()
@@ -38,7 +40,7 @@ export default function Landing() {
         </div>
       </section>
 
-      <section className="sp-home-section"><div className="sp-section-intro"><span className="sp-eyebrow">A calmer way to prepare</span><h2>Everything you need to move forward.</h2><p>No noise, no random playlists, no wondering what comes next.</p></div><div className="sp-pillar-grid">{PILLARS.map(p => <article className="sp-pillar" key={p.title}><span className="material-symbols-outlined">{p.icon}</span><h3>{p.title}</h3><p>{p.desc}</p></article>)}</div></section>
+      <section className="sp-home-section sp-timeline-section"><div className="sp-section-intro"><span className="sp-eyebrow"><span className="sp-eyebrow-dot" /> Your preparation timeline</span><h2>Turn scattered effort into one clear path.</h2><p>SmartPrep keeps your goal, roadmap, practice, and progress connected—so every action moves your career timeline forward.</p></div><div className="sp-timeline-orbit"><div className="sp-timeline-core"><span className="material-symbols-outlined">route</span><strong>SMARTPREP</strong><small>timeline online</small></div>{TIMELINE_LANES.map((lane, index) => <div className={`sp-timeline-node sp-timeline-node-${index + 1}`} key={lane}><span>{String(index + 1).padStart(2, "0")}</span><b>{lane}</b></div>)}</div><div className="sp-pillar-grid">{PILLARS.map(p => <article className="sp-pillar" key={p.title}><span className="material-symbols-outlined">{p.icon}</span><h3>{p.title}</h3><p>{p.desc}</p></article>)}</div></section>
 
       <section className="sp-home-split"><div><span className="sp-eyebrow">From ambition to action</span><h2>Your goal deserves more than a bookmark.</h2><p>Whether you are targeting placements, backend development, full-stack work, or AI/ML, SmartPrep keeps your preparation in one place and gives every session a purpose.</p><button className="sp-text-link" onClick={() => navigate('/goals')}>Explore career goals <span className="material-symbols-outlined">arrow_forward</span></button></div><div className="sp-outcome-card">{OUTCOMES.map((item, i) => <div key={item}><span>0{i + 1}</span><p>{item}</p><span className="material-symbols-outlined">check</span></div>)}</div></section>
     </div>
