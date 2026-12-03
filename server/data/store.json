@@ -408,6 +408,15 @@
       "goalId": "full-stack",
       "passwordHash": "bf769fb3bb6ab102ebd2fbaf015cc46063ef76c3c877c711dde335de2b2baabe",
       "createdAt": "2026-10-28T19:26:18.878Z"
+    },
+    {
+      "id": "user-mx5ryeyn",
+      "name": "T",
+      "username": "tester1",
+      "email": "t1@x.com",
+      "goalId": "backend-developer",
+      "passwordHash": "5c1d0177db49e52476d414c9c607da8e4ad99737c5572aa8ee8611127be8fa0c",
+      "createdAt": "2026-12-02T06:58:33.407Z"
     }
   ]
 }

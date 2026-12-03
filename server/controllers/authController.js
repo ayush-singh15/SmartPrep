@@ -15,13 +15,14 @@ const SEED_USERS = [
   { id: 'demo-fresh', name: 'Alex Carter', username: 'alex', email: 'alex@smartprep.com', goalId: 'placement-prep' },
 ]
 
+// Seed demo accounts only when no users exist. Never overwrite existing
+// records, so real registrations are not lost.
 function getUsers() {
-  let users = db.get('users')
-  if (!Array.isArray(users) || users.length === 0 || !users[0].username) {
-    users = SEED_USERS.map(u => ({ ...u, passwordHash: hash('smartprep123'), createdAt: new Date().toISOString() }))
-    db.set('users', users)
-  }
-  return users
+  const users = db.get('users')
+  if (Array.isArray(users) && users.length > 0) return users
+  const seeded = SEED_USERS.map(u => ({ ...u, passwordHash: hash('smartprep123'), createdAt: new Date().toISOString() }))
+  db.set('users', seeded)
+  return seeded
 }
 
 const publicUser = ({ passwordHash: _omit, ...u }) => u
@@ -37,8 +38,8 @@ export function login(req, res) {
       norm(u.username) === norm(identifier) ||
       (u.rollNo && norm(u.rollNo) === norm(identifier))
     )
-    if (!user) return res.status(404).json({ success: false, error: 'User not found' })
-    if (user.passwordHash !== hash(password)) {
+    // Same message for unknown user and wrong password, to prevent account enumeration.
+    if (!user || user.passwordHash !== hash(password)) {
       return res.status(401).json({ success: false, error: 'Invalid credentials' })
     }
     res.json({ success: true, data: { user: publicUser(user), token: token() } })

@@ -2,14 +2,12 @@
 // Zero external files, zero lag, works offline.
 
 class SoundFX {
-  constructor() {
-    this.ctx = null
-    this.enabled = true
-  }
+  private ctx: AudioContext | null = null
+  private enabled = true
 
-  init() {
+  init(): void {
     if (!this.ctx && typeof window !== 'undefined') {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext
+      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext
       if (AudioCtx) this.ctx = new AudioCtx()
     }
     if (this.ctx && this.ctx.state === 'suspended') {
@@ -17,12 +15,12 @@ class SoundFX {
     }
   }
 
-  toggle(enable) {
+  toggle(enable?: boolean): boolean {
     this.enabled = enable !== undefined ? enable : !this.enabled
     return this.enabled
   }
 
-  playPop() {
+  playPop(): void {
     if (!this.enabled) return
     this.init()
     if (!this.ctx) return
@@ -42,7 +40,7 @@ class SoundFX {
     osc.stop(this.ctx.currentTime + 0.09)
   }
 
-  playSuccess() {
+  playSuccess(): void {
     if (!this.enabled) return
     this.init()
     if (!this.ctx) return
@@ -50,22 +48,22 @@ class SoundFX {
     // Two-tone cheerful chime (E5 -> G#5 -> B5)
     const notes = [659.25, 830.61, 987.77]
     notes.forEach((freq, idx) => {
-      const osc = this.ctx.createOscillator()
-      const gain = this.ctx.createGain()
+      const osc = this.ctx!.createOscillator()
+      const gain = this.ctx!.createGain()
       osc.type = 'triangle'
-      osc.frequency.setValueAtTime(freq, this.ctx.currentTime + idx * 0.09)
+      osc.frequency.setValueAtTime(freq, this.ctx!.currentTime + idx * 0.09)
 
-      gain.gain.setValueAtTime(0.15, this.ctx.currentTime + idx * 0.09)
-      gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + idx * 0.09 + 0.3)
+      gain.gain.setValueAtTime(0.15, this.ctx!.currentTime + idx * 0.09)
+      gain.gain.exponentialRampToValueAtTime(0.001, this.ctx!.currentTime + idx * 0.09 + 0.3)
 
       osc.connect(gain)
-      gain.connect(this.ctx.destination)
-      osc.start(this.ctx.currentTime + idx * 0.09)
-      osc.stop(this.ctx.currentTime + idx * 0.09 + 0.32)
+      gain.connect(this.ctx!.destination)
+      osc.start(this.ctx!.currentTime + idx * 0.09)
+      osc.stop(this.ctx!.currentTime + idx * 0.09 + 0.32)
     })
   }
 
-  playFanfare() {
+  playFanfare(): void {
     if (!this.enabled) return
     this.init()
     if (!this.ctx) return
@@ -73,17 +71,17 @@ class SoundFX {
     // Major triad fanfare for completing a major stage
     const notes = [523.25, 659.25, 783.99, 1046.50]
     notes.forEach((freq, idx) => {
-      const osc = this.ctx.createOscillator()
-      const gain = this.ctx.createGain()
+      const osc = this.ctx!.createOscillator()
+      const gain = this.ctx!.createGain()
       osc.type = 'sine'
-      const start = this.ctx.currentTime + idx * 0.12
+      const start = this.ctx!.currentTime + idx * 0.12
       osc.frequency.setValueAtTime(freq, start)
 
       gain.gain.setValueAtTime(0.18, start)
       gain.gain.exponentialRampToValueAtTime(0.001, start + 0.5)
 
       osc.connect(gain)
-      gain.connect(this.ctx.destination)
+      gain.connect(this.ctx!.destination)
       osc.start(start)
       osc.stop(start + 0.52)
     })

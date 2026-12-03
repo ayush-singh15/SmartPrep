@@ -31,7 +31,7 @@ export default function AIChat() {
   const [messages, setMessages] = useState([
     {
       id: 1, role: 'assistant',
-      text: getAIResponse('', progress, profile, practice, attempts),
+      text: getAIResponse('', progress || {}, profile || {}, practice || [], attempts || []),
       time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     }
   ])

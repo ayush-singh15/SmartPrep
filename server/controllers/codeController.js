@@ -48,7 +48,6 @@ export async function runCode(req, res) {
   const cases = normalizeCases(testCases)
   try {
     const results = await runJudge0({ language, code: source, testCases: cases })
-    if (!results) return res.json({ data: { status: 'accepted-for-review', passed: false, message: 'Solution structure accepted. The free Judge0 runner is unavailable right now, so test cases remain pending.', results: cases.map(test => ({ ...test, status: 'pending', passed: false })) } })
     const passed = results.length > 0 && results.every(result => result.passed)
     return res.json({ data: { status: passed ? 'passed' : 'failed', passed, message: passed ? 'All test cases passed.' : 'One or more test cases failed.', results } })
   } catch (error) {

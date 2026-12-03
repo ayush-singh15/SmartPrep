@@ -90,7 +90,8 @@ export default function Login() {
     const minDelay = new Promise(r => setTimeout(r, HANDSHAKE.length * 280 + 150))
     try {
       const [session] = await Promise.all([task(), minDelay])
-      setHandshake(h => [...h, `[AUTH_KERNEL] Access granted — welcome, ${session.name.split(' ')[0]}.`])
+      const firstName = session?.name?.split(' ')[0] || session?.username || 'Student'
+      setHandshake(h => [...h, `[AUTH_KERNEL] Access granted — welcome, ${firstName}.`])
       sound.playSuccess()
       timers.current.push(setTimeout(() => navigate(redirectTo, { replace: true }), 450))
     } catch (err) {

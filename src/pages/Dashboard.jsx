@@ -20,18 +20,18 @@ export default function Dashboard() {
   const [showSession, setShowSession] = useState(false)
   const [showQuiz, setShowQuiz] = useState(false)
 
-  const goalId = progress.goalId || 'backend-developer'
+  const goalId = progress?.goalId || 'backend-developer'
   const roadmap = goalId === 'backend-developer' ? BACKEND_ROADMAP : (OTHER_ROADMAPS[goalId] || [])
-  const currentStageData = roadmap.find(s => s.id === progress.currentStage)
-  const nextLockedStage = roadmap.find(s => !((progress.completedStages || []).includes(s.id)) && s.id !== progress.currentStage)
-  const touched = [...(progress.completedStages || []), progress.currentStage]
+  const currentStageData = roadmap.find(s => s.id === progress?.currentStageId)
+  const nextLockedStage = roadmap.find(s => !((progress?.completedStages || []).includes(s.id)) && s.id !== progress?.currentStageId)
+  const touched = [...(progress?.completedStages || []), progress?.currentStageId].filter(Boolean)
   const weakAreas = WEAK_AREAS.filter(w => touched.includes(w.stageId))
   const trackLabel = (GOALS.find(g => g.id === goalId) || {}).subtitle || 'Engineering Stack'
 
-  const weeklyPct = Math.round(((progress.weeklyHours || 0) / (progress.weeklyTarget || 8)) * 100)
+  const weeklyPct = Math.round(((progress?.weeklyHours || 0) / (progress?.weeklyTarget || 8)) * 100)
   const goalLabel = goalId.split('-').map(w => w[0].toUpperCase() + w.slice(1)).join(' ')
-  const completedCount = (progress.completedStages || []).length
-  const lastCompleted = roadmap.filter(s => (progress.completedStages || []).includes(s.id)).pop()
+  const completedCount = (progress?.completedStages || []).length
+  const lastCompleted = roadmap.filter(s => (progress?.completedStages || []).includes(s.id)).pop()
   const openPractice = practice.filter(item => item.status !== 'done').slice(0, 3)
 
   return (
@@ -46,15 +46,15 @@ export default function Dashboard() {
           <div className="flex flex-col min-w-0">
             <div className="flex items-center gap-2 mb-1.5 flex-wrap">
               <span className="mono text-xs text-[var(--primary)] font-bold tracking-wider">
-                YOUR SMARTPREP WEEK // {(profile.name || 'STUDENT').toUpperCase()}
+                YOUR SMARTPREP WEEK // {(profile?.name || 'STUDENT').toUpperCase()}
               </span>
               <span className="w-2 h-2 rounded-full bg-[var(--tertiary)] animate-pulse" />
             </div>
             <h1 className="text-xl sm:text-2xl font-bold text-[var(--on-surface)] tracking-tight">
-              {getGreeting()}, {profile.name || 'Ayush'}
+              {getGreeting()}, {profile?.name || 'Ayush'}
             </h1>
             <p className="text-xs sm:text-sm text-[var(--on-surface-dim)] mt-1">
-              {profile.degree} {profile.branch} • {profile.semester || profile.year}
+              {profile?.degree || 'Student'} {profile?.branch || 'CSE'} • {profile?.semester || profile?.year || 'Active Learner'}
             </p>
           </div>
 
@@ -77,10 +77,10 @@ export default function Dashboard() {
             </span>
           </div>
 
-          <ProgressBar value={progress.overallPercent || 0} max={100} height={7} />
+          <ProgressBar value={progress?.overallPercent || 0} max={100} height={7} />
 
           <div className="flex items-center justify-between text-xs text-[var(--on-surface-dim)] mt-2 flex-wrap gap-1 font-mono">
-            <span>{progress.overallPercent || 0}% Roadmap progress</span>
+            <span>{progress?.overallPercent || 0}% Roadmap progress</span>
             <span className="text-[var(--tertiary)] font-semibold flex items-center gap-1">
               <span className="w-1.5 h-1.5 rounded-full bg-[var(--tertiary)]" />
               Plan: on track
@@ -187,14 +187,14 @@ export default function Dashboard() {
           <div className="my-3">
             <div className="flex items-baseline gap-1.5">
               <span className="text-2xl font-bold text-[var(--on-surface)] leading-none">
-                {progress.weeklyHours || 0}
+                {progress?.weeklyHours || 0}
               </span>
               <span className="mono text-xs text-[var(--on-surface-dim)]">
-                / {progress.weeklyTarget || 8}.0h logged
+                / {progress?.weeklyTarget || 8}.0h logged
               </span>
             </div>
             <div className="mt-2.5">
-              <ProgressBar value={progress.weeklyHours || 0} max={progress.weeklyTarget || 8} color="tertiary" height={6} />
+              <ProgressBar value={progress?.weeklyHours || 0} max={progress?.weeklyTarget || 8} color="tertiary" height={6} />
             </div>
           </div>
 
@@ -214,7 +214,7 @@ export default function Dashboard() {
           <div className="my-3">
             <div className="flex items-baseline gap-1.5">
               <span className="text-2xl font-bold text-[var(--on-surface)] leading-none">
-                {progress.streak || 0}
+                {progress?.streak || 0}
               </span>
               <span className="mono text-xs text-[var(--on-surface-dim)]">days in a row</span>
             </div>

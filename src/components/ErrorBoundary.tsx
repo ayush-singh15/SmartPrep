@@ -1,20 +1,25 @@
 import React from 'react'
 
-export class ErrorBoundary extends React.Component {
-  constructor(props) {
+interface ErrorBoundaryState {
+  hasError: boolean
+  error: Error | null
+}
+
+export class ErrorBoundary extends React.Component<{ children: React.ReactNode }, ErrorBoundaryState> {
+  constructor(props: { children: React.ReactNode }) {
     super(props)
     this.state = { hasError: false, error: null }
   }
 
-  static getDerivedStateFromError(error) {
+  static getDerivedStateFromError(error: Error): ErrorBoundaryState {
     return { hasError: true, error }
   }
 
-  componentDidCatch(error, errorInfo) {
+  componentDidCatch(error: Error, errorInfo: React.ErrorInfo): void {
     console.error('SmartPrep ErrorBoundary caught an error:', error, errorInfo)
   }
 
-  handleReset = () => {
+  handleReset = (): void => {
     try {
       localStorage.removeItem('smartprep_auth')
       localStorage.removeItem('smartprep_profile')
@@ -26,7 +31,7 @@ export class ErrorBoundary extends React.Component {
     window.location.reload()
   }
 
-  render() {
+  render(): React.ReactNode {
     if (this.state.hasError) {
       return (
         <div style={{

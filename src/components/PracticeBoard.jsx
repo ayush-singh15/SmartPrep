@@ -71,7 +71,7 @@ export default function PracticeBoard() {
   const [solutionFeedback, setSolutionFeedback] = useState(null)
   const [showCode, setShowCode] = useState(false)
 
-  const done = practice.filter(item => item.status === 'done').length
+  const done = practice.filter(item => item.status === 'DONE').length
   const topics = useMemo(() => Array.from(new Set(practice.map(item => item.topic).filter(Boolean))), [practice])
   const questions = activeTopic === 'All topics' ? practice : practice.filter(item => item.topic === activeTopic)
   const availableDaily = SHEET.flatMap(group => group.items.map(title => ({ title, topic: group.topic }))).filter(item => !practice.some(saved => saved.title === item.title))

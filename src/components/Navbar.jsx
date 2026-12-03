@@ -27,7 +27,7 @@ export default function Navbar() {
     navigate('/login', { replace: true })
   }
 
-  const goalLabel = (progress.goalId || 'backend-developer')
+  const goalLabel = (progress?.goalId || 'backend-developer')
     .split('-').map(w => w[0].toUpperCase() + w.slice(1)).join(' ').replace('Developer', 'Dev')
 
   const pageTitle =
@@ -72,7 +72,7 @@ export default function Navbar() {
               {goalLabel}
             </span>
             <span className="text-[var(--primary)] font-bold font-mono">
-              {progress.overallPercent || 0}%
+              {progress?.overallPercent || 0}%
             </span>
           </div>
 
@@ -91,12 +91,12 @@ export default function Navbar() {
               aria-expanded={menuOpen}
               className="w-8 h-8 rounded-full bg-[var(--primary-gradient)] flex items-center justify-center text-white font-bold text-xs shadow-sm hover:ring-2 hover:ring-[var(--primary)]/40 transition-all"
             >
-              {(profile.name || 'A')[0].toUpperCase()}
+              {(profile?.name || 'A')[0].toUpperCase()}
             </button>
             {menuOpen && (
               <div role="menu" className="sp-fadein absolute right-0 mt-2 w-60 rounded-xl border border-[var(--border)] bg-[var(--surface-low)] shadow-2xl overflow-hidden">
                 <div className="px-4 py-3 border-b border-[var(--border)]">
-                  <div className="text-sm font-semibold text-[var(--on-surface)] truncate">{profile.name}</div>
+                  <div className="text-sm font-semibold text-[var(--on-surface)] truncate">{profile?.name || 'Student'}</div>
                   <div className="mono text-[11px] text-[var(--primary)] truncate font-semibold">
                     {auth?.username ? `@${auth.username}` : (auth?.email || 'Student')}
                   </div>

@@ -1,0 +1,159 @@
+// SmartPrep Code Runner Routes
+// Judge0 integration for code execution
+
+import { Router, Request, Response } from 'express'
+import { asyncHandler } from '../middleware/error-handler.js'
+import { validateBody } from '../middleware/validation.js'
+import { prisma } from '../lib/prisma.js'
+import { runCodeSchema } from '../lib/validators.js'
+import { successResponse, createErrorResponse, ErrorCodes, HttpStatus } from '../lib/api-response.js'
+import { runJudge0 } from '../services/code-runner.js'
+
+const router = Router()
+
+// ============================================
+// LANGUAGE PATTERNS (basic validation)
+// ============================================
+
+const LANGUAGE_PATTERNS: Record<string, RegExp> = {
+  JavaScript: /(function|const\s+\w+|let\s+\w+|return|=>)/,
+  Python: /(def\s+\w+|return|for\s+\w+|while\s+)/,
+  Java: /(class\s+\w+|public\s+|static\s+|return)/,
+  'C++': /(#include\s*<|int\s+main|std::|return)/,
+}
+
+const LANGUAGE_IDS: Record<string, number> = {
+  JavaScript: 63,
+  Python: 71,
+  Java: 62,
+  'C++': 54,
+}
+
+// ============================================
+// RUN CODE
+// ============================================
+
+router.post('/run', validateBody(runCodeSchema), asyncHandler(async (req: Request, res: Response) => {
+  if (!req.userId) {
+    res.status(HttpStatus.UNAUTHORIZED).json(
+      createErrorResponse(ErrorCodes.UNAUTHORIZED, 'Authentication required', HttpStatus.UNAUTHORIZED)
+    )
+    return
+  }
+
+  const { language, code, testCases } = req.body
+  const source = code.trim()
+
+  if (source.length < 10) {
+    res.json(successResponse({
+      status: 'rejected',
+      passed: false,
+      message: 'Code is too short',
+      results: [],
+    }))
+    return
+  }
+
+  // Basic language pattern validation
+  if (!LANGUAGE_PATTERNS[language]?.test(source)) {
+    res.json(successResponse({
+      status: 'rejected',
+      passed: false,
+      message: `No recognizable ${language} solution structure found.`,
+      results: [],
+    }))
+    return
+  }
+
+  // Normalize test cases
+  const cases = (testCases || []).slice(0, 10).map((test: any, index: number) => ({
+    id: test.id || index + 1,
+    input: String(test.input || '').slice(0, 2000),
+    expected: String(test.expected || '').slice(0, 2000),
+  }))
+
+  // Execute via Judge0
+  let results
+  try {
+    results = await runJudge0({ language, code: source, testCases: cases })
+  } catch (error) {
+    console.error('Judge0 error:', error)
+    res.status(HttpStatus.BAD_GATEWAY).json(
+      createErrorResponse(ErrorCodes.EXTERNAL_SERVICE_ERROR, 'Code runner unavailable', HttpStatus.BAD_GATEWAY)
+    )
+    return
+  }
+
+  const passed = results.length > 0 && results.every((r: any) => r.passed)
+
+  // Log execution
+  await prisma.codeExecution.create({
+    data: {
+      userId: req.userId,
+      language,
+      code: source,
+      testCases: cases as any,
+      results: results as any,
+      status: passed ? 'PASSED' : 'FAILED',
+      passed,
+    },
+  })
+
+  res.json(successResponse({
+    status: passed ? 'passed' : 'failed',
+    passed,
+    message: passed ? 'All test cases passed.' : 'One or more test cases failed.',
+    results,
+  }))
+}))
+
+// ============================================
+// GET EXECUTION HISTORY
+// ============================================
+
+router.get('/history', asyncHandler(async (req: Request, res: Response) => {
+  if (!req.userId) {
+    res.status(HttpStatus.UNAUTHORIZED).json(
+      createErrorResponse(ErrorCodes.UNAUTHORIZED, 'Authentication required', HttpStatus.UNAUTHORIZED)
+    )
+    return
+  }
+
+  const { limit = '20', offset = '0' } = req.query
+
+  const [executions, total] = await Promise.all([
+    prisma.codeExecution.findMany({
+      where: { userId: req.userId },
+      orderBy: { createdAt: 'desc' },
+      take: parseInt(limit as string),
+      skip: parseInt(offset as string),
+    }),
+    prisma.codeExecution.count({ where: { userId: req.userId } }),
+  ])
+
+  res.json(successResponse({
+    executions,
+    pagination: {
+      total,
+      limit: parseInt(limit as string),
+      offset: parseInt(offset as string),
+    },
+  }))
+}))
+
+// ============================================
+// SUPPORTED LANGUAGES
+// ============================================
+
+router.get('/languages', asyncHandler(async (_req: Request, res: Response) => {
+  res.json(successResponse({
+    languages: [
+      { id: 'JavaScript', name: 'JavaScript', version: 'Node.js 18', extensions: ['.js', '.mjs'] },
+      { id: 'Python', name: 'Python', version: 'Python 3.11', extensions: ['.py'] },
+      { id: 'Java', name: 'Java', version: 'OpenJDK 17', extensions: ['.java'] },
+      { id: 'C++', name: 'C++', version: 'GCC 12', extensions: ['.cpp', '.cc', '.cxx'] },
+    ],
+  }))
+}))
+
+export default router
