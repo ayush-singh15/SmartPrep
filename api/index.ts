@@ -1,0 +1,189 @@
+// SmartPrep Vercel Serverless API Entry Point
+// Handles all /api/* routes on Vercel
+
+import type { VercelRequest, VercelResponse } from '@vercel/node'
+import express, { Request, Response, NextFunction } from 'express'
+import cors from 'cors'
+import helmet from 'helmet'
+import rateLimit from 'express-rate-limit'
+import cookieParser from 'cookie-parser'
+
+import { errorHandler, notFoundHandler } from '../server/middleware/error-handler.js'
+import { authMiddleware, optionalAuthMiddleware } from '../server/middleware/auth.js'
+import { validateBody } from '../server/middleware/validation.js'
+
+// Import route handlers
+import authRoutes from '../server/routes/auth.js'
+import profileRoutes from '../server/routes/profile.js'
+import goalRoutes from '../server/routes/goals.js'
+import roadmapRoutes from '../server/routes/roadmap.js'
+import progressRoutes from '../server/routes/progress.js'
+import practiceRoutes from '../server/routes/practice.js'
+import aiRoutes from '../server/routes/ai.js'
+import diagnosticRoutes from '../server/routes/diagnostic.js'
+import codeRoutes from '../server/routes/code.js'
+import systemRoutes from '../server/routes/system.js'
+
+// ============================================
+// EXPRESS APP SETUP
+// ============================================
+
+const app = express()
+
+// Trust proxy for Vercel
+app.set('trust proxy', 1)
+
+// Security middleware
+app.use(helmet({
+  contentSecurityPolicy: false, // We'll configure CSP via vercel.json
+  crossOriginEmbedderPolicy: false,
+}))
+
+// CORS configuration
+const allowedOrigins = [
+  'http://localhost:5173',
+  'http://localhost:3000',
+  'https://smartprep.vercel.app',
+  'https://smartprep-jet.vercel.app',
+  'https://ayush-singh15.github.io',
+  process.env.FRONTEND_URL,
+  process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : undefined,
+].filter(Boolean)
+
+app.use(cors({
+  origin: (origin, callback) => {
+    // Allow requests with no origin (mobile apps, curl, etc.)
+    if (!origin) return callback(null, true)
+    if (allowedOrigins.includes(origin) || origin.endsWith('.vercel.app')) {
+      return callback(null, true)
+    }
+    callback(new Error('Not allowed by CORS'))
+  },
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'Cookie'],
+}))
+
+// Body parsing
+app.use(express.json({ limit: '10mb' }))
+app.use(express.urlencoded({ extended: true, limit: '10mb' }))
+app.use(cookieParser())
+
+// Global rate limiting
+const globalLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 100, // 100 requests per window
+  message: { success: false, error: 'RATE_LIMITED', message: 'Too many requests, please try again later' },
+  standardHeaders: true,
+  legacyHeaders: false,
+})
+app.use(globalLimiter)
+
+// Stricter rate limiting for auth endpoints
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 5, // 5 attempts per window
+  message: { success: false, error: 'RATE_LIMITED', message: 'Too many login attempts, please try again later' },
+  standardHeaders: true,
+  legacyHeaders: false,
+})
+
+// ============================================
+// HEALTH CHECK
+// ============================================
+
+app.get('/api/health', (_req: Request, res: Response) => {
+  res.json({
+    success: true,
+    data: {
+      status: 'ok',
+      service: 'SmartPrep API',
+      version: '1.0.0',
+      timestamp: new Date().toISOString(),
+      uptime: process.uptime(),
+    },
+  })
+})
+
+// ============================================
+// PUBLIC ROUTES (no auth required)
+// ============================================
+
+app.use('/api/auth', authLimiter, authRoutes)
+
+// ============================================
+// PROTECTED ROUTES (auth required)
+// ============================================
+
+app.use('/api/profile', authMiddleware, profileRoutes)
+app.use('/api/goals', authMiddleware, goalRoutes)
+app.use('/api/roadmap', authMiddleware, roadmapRoutes)
+app.use('/api/progress', authMiddleware, progressRoutes)
+app.use('/api/practice', authMiddleware, practiceRoutes)
+app.use('/api/ai', authMiddleware, aiRoutes)
+app.use('/api/diagnostic', authMiddleware, diagnosticRoutes)
+app.use('/api/code', authMiddleware, codeRoutes)
+
+// ============================================
+// ADMIN / SYSTEM ROUTES
+// ============================================
+
+app.use('/api/system', authMiddleware, systemRoutes)
+
+// ============================================
+// API DOCUMENTATION
+// ============================================
+
+app.get('/api', (_req: Request, res: Response) => {
+  res.json({
+    success: true,
+    data: {
+      service: 'SmartPrep Career Telemetry Engine',
+      version: '1.0.0',
+      status: 'online',
+      description: 'B.Tech CSE Autonomous Career Progression & Telemetry REST API',
+      timestamp: new Date().toISOString(),
+      endpoints: [
+        { method: 'GET', path: '/api/health', desc: 'System health & uptime check' },
+        { method: 'POST', path: '/api/auth/login', desc: 'Student sign-in with email/username + password' },
+        { method: 'POST', path: '/api/auth/register', desc: 'New student enrollment' },
+        { method: 'POST', path: '/api/auth/refresh', desc: 'Refresh access token' },
+        { method: 'POST', path: '/api/auth/logout', desc: 'Sign out and revoke tokens' },
+        { method: 'GET', path: '/api/profile', desc: 'Fetch student profile data' },
+        { method: 'PUT', path: '/api/profile', desc: 'Update student profile fields' },
+        { method: 'GET', path: '/api/goals', desc: 'List all available career tracks' },
+        { method: 'GET', path: '/api/roadmap/:goalId', desc: 'Fetch roadmap stages with prerequisite status' },
+        { method: 'POST', path: '/api/roadmap/select-goal', desc: 'Select active career goal track' },
+        { method: 'POST', path: '/api/roadmap/complete-stage', desc: 'Verify stage completion and compute next stage' },
+        { method: 'POST', path: '/api/roadmap/toggle-topic', desc: 'Toggle individual topic checklist mastery' },
+        { method: 'GET', path: '/api/progress', desc: 'Fetch progress telemetry, weekly hours, streak' },
+        { method: 'POST', path: '/api/progress/session', desc: 'Log completed study session minutes' },
+        { method: 'POST', path: '/api/practice', desc: 'Add practice question to queue' },
+        { method: 'GET', path: '/api/practice', desc: 'List practice questions' },
+        { method: 'POST', path: '/api/practice/toggle', desc: 'Toggle practice question status' },
+        { method: 'POST', path: '/api/practice/solve', desc: 'Mark question as solved with explanation' },
+        { method: 'POST', path: '/api/practice/review', desc: 'Review solution with code runner' },
+        { method: 'DELETE', path: '/api/practice/:id', desc: 'Remove practice question' },
+        { method: 'POST', path: '/api/ai/kernel', desc: 'State-aware AI assistant prompt evaluation' },
+        { method: 'GET', path: '/api/diagnostic/quiz', desc: 'Fetch diagnostic telemetry questions' },
+        { method: 'POST', path: '/api/diagnostic/submit', desc: 'Submit quiz answers and generate roadmap patch' },
+        { method: 'POST', path: '/api/code/run', desc: 'Execute code with test cases (Judge0)' },
+      ],
+    },
+  })
+})
+
+// ============================================
+// ERROR HANDLING
+// ============================================
+
+app.use(notFoundHandler)
+app.use(errorHandler)
+
+// ============================================
+// VERCEL HANDLER EXPORT
+// ============================================
+
+export default async function handler(req: VercelRequest, res: VercelResponse) {
+  return app(req, res)
+}

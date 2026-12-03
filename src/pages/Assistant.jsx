@@ -4,10 +4,10 @@ import { BACKEND_ROADMAP, OTHER_ROADMAPS } from '../data/mockData'
 
 export default function Assistant() {
   const { progress } = useApp()
-  const goalId = progress.goalId || 'backend-developer'
+  const goalId = progress?.goalId || 'backend-developer'
   const roadmap = goalId === 'backend-developer' ? BACKEND_ROADMAP : (OTHER_ROADMAPS[goalId] || [])
-  const currentStage = roadmap.find(s => s.id === progress.currentStage)
-  const completedCount = (progress.completedStages || []).length
+  const currentStage = roadmap.find(s => s.id === progress?.currentStageId)
+  const completedCount = (progress?.completedStages || []).length
 
   return (
     <div className="w-full flex flex-col gap-3.5 h-[calc(100dvh-9.5rem)] lg:h-[calc(100dvh-7rem)]">

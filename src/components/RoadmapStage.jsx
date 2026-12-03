@@ -44,10 +44,10 @@ const STATUS_CONFIG = {
 
 export default function RoadmapStage({ stage, isLast }) {
   const { completeStage, toggleTopic: ctxToggleTopic, progress } = useApp()
-  const [expanded, setExpanded] = useState(stage.status === 'current')
+  const [expanded, setExpanded] = useState(stage?.status === 'current')
   const [marking, setMarking] = useState(false)
 
-  const cfg = STATUS_CONFIG[stage.status] || STATUS_CONFIG.upcoming
+  const cfg = STATUS_CONFIG[stage?.status] || STATUS_CONFIG.upcoming
 
   const masteredList = progress?.masteredTopics || []
   const isMastered = (topic) => {

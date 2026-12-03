@@ -1,0 +1,404 @@
+// SmartPrep Production Database Schema
+// PostgreSQL with Prisma ORM
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DATABASE_URL_UNPOOLED")
+}
+
+// ============================================
+// USER & AUTHENTICATION
+// ============================================
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  username      String    @unique
+  name          String
+  passwordHash  String
+  avatarUrl     String?
+  role          Role      @default(STUDENT)
+  emailVerified Boolean   @default(false)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  lastLoginAt   DateTime?
+
+  // Relations
+  profile            Profile?
+  progress           Progress?
+  sessions           StudySession[]
+  activities         Activity[]
+  practiceItems      PracticeItem[]
+  attempts           PracticeAttempt[]
+  gamification       Gamification?
+  refreshTokens      RefreshToken[]
+  weakAreas          WeakArea[]
+  diagnosticAttempts DiagnosticAttempt[]
+  codeExecutions     CodeExecution[]
+
+  @@index([email])
+  @@index([username])
+}
+
+model RefreshToken {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  revoked   Boolean  @default(false)
+
+  @@index([userId])
+  @@index([token])
+}
+
+enum Role {
+  STUDENT
+  ADMIN
+  MENTOR
+}
+
+// ============================================
+// STUDENT PROFILE
+// ============================================
+
+model Profile {
+  id               String   @id @default(cuid())
+  userId           String   @unique
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  degree           String?
+  branch           String?
+  year             String?
+  semester         String?
+  section          String?
+  rollNo           String?
+  dailyStudyHours  Int      @default(2)
+  currentGoalId    String?
+  bio              String?
+  githubUrl        String?
+  linkedinUrl      String?
+  leetcodeUrl      String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([currentGoalId])
+}
+
+// ============================================
+// GOALS & ROADMAPS
+// ============================================
+
+model Goal {
+  id          String   @id
+  title       String
+  subtitle    String
+  icon        String
+  description String
+  duration    String
+  stagesCount Int
+  difficulty  Difficulty
+  implemented Boolean  @default(true)
+  order       Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  stages      Stage[]
+  progress    Progress[]
+}
+
+enum Difficulty {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+}
+
+model Stage {
+  id            String   @id
+  goalId        String
+  goal          Goal     @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  stageNumber   Int
+  code          String
+  title         String
+  subtitle      String
+  topics        String[]
+  resources     Json     // Array of {type, title, url?}
+  outcome       String
+  todayFocus    String?
+  todayDescription String?
+  estimatedMinutes Int   @default(45)
+  estimatedHours    Float?
+  order         Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  // Relations
+  progress          StageProgress[]
+  currentProgresses Progress[]
+  studySessions     StudySession[]
+
+  @@unique([goalId, stageNumber])
+  @@index([goalId])
+}
+
+model StageProgress {
+  id        String   @id @default(cuid())
+  userId    String
+  stageId   String
+  stage     Stage    @relation(fields: [stageId], references: [id], onDelete: Cascade)
+  completed Boolean  @default(false)
+  score     Int?
+  completedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, stageId])
+  @@index([userId])
+}
+
+// ============================================
+// PROGRESS TRACKING
+// ============================================
+
+model Progress {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  goalId          String
+  goal            Goal     @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  currentStageId  String?
+  currentStage    Stage?   @relation(fields: [currentStageId], references: [id])
+  completedStages String[] // Array of stage IDs
+  overallPercent  Int      @default(0)
+  weeklyHours     Float    @default(0)
+  weeklyTarget    Float    @default(8)
+  streak          Int      @default(0)
+  bestStreak      Int      @default(0)
+  lastActivityAt  DateTime?
+  masteredTopics  String[]
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([userId])
+  @@index([goalId])
+}
+
+model StudySession {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  durationMinutes Int
+  stageId       String?
+  stage         Stage?   @relation(fields: [stageId], references: [id], onDelete: SetNull)
+  completedAt   DateTime @default(now())
+  createdAt     DateTime @default(now())
+
+  @@index([userId])
+  @@index([completedAt])
+  @@index([stageId])
+}
+
+model Activity {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  text      String
+  time      String
+  color     String   // 'primary' | 'tertiary' | 'warning' | 'error'
+  metadata  Json?    // Additional context
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([createdAt])
+}
+
+// ============================================
+// PRACTICE & GAMIFICATION
+// ============================================
+
+model PracticeItem {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title       String
+  url         String?
+  topic       String?
+  source      String   @default("Personal")
+  status      PracticeStatus @default(TODO)
+  solvedAt    DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  attempts    PracticeAttempt[]
+
+  @@index([userId])
+  @@index([topic])
+  @@index([status])
+}
+
+enum PracticeStatus {
+  TODO
+  IN_PROGRESS
+  DONE
+  ARCHIVED
+}
+
+model PracticeAttempt {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  practiceItemId String
+  practiceItem  PracticeItem @relation(fields: [practiceItemId], references: [id], onDelete: Cascade)
+  title         String
+  topic         String?
+  answerLength  Int
+  quality       AttemptQuality
+  feedback      String?
+  xpAwarded     Boolean  @default(false)
+  createdAt     DateTime @default(now())
+
+  @@index([userId])
+  @@index([practiceItemId])
+}
+
+enum AttemptQuality {
+  GOOD
+  NEEDS_DETAIL
+  POOR
+}
+
+model Gamification {
+  id            String   @id @default(cuid())
+  userId        String   @unique
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  xp            Int      @default(0)
+  solvedCount   Int      @default(0)
+  lastSolvedDate DateTime?
+  streak        Int      @default(0)
+  bestStreak    Int      @default(0)
+  badges        String[] // Array of badge IDs
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([userId])
+}
+
+// ============================================
+// WEAK AREAS / DIAGNOSTIC
+// ============================================
+
+model WeakArea {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  stageId   String
+  topic     String
+  severity  Severity @default(WARNING)
+  action    String
+  timeEstimate String
+  resolved  Boolean  @default(false)
+  resolvedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@index([stageId])
+}
+
+enum Severity {
+  ERROR
+  WARNING
+  INFO
+}
+
+// ============================================
+// DIAGNOSTIC QUIZ
+// ============================================
+
+model DiagnosticQuestion {
+  id           String   @id @default(cuid())
+  topic        String
+  question     String
+  options      Json     // Array of {text, correct}
+  explanation  String
+  order        Int      @default(0)
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model DiagnosticAttempt {
+  id                 String   @id @default(cuid())
+  userId             String
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  score              Int
+  totalQuestions     Int
+  passed             Boolean
+  answers            Json     // Array of {questionId, selectedIndex, isCorrect}
+  resolvedWeakAreaId String?
+  createdAt          DateTime @default(now())
+
+  @@index([userId])
+}
+
+// ============================================
+// CODE RUNNER
+// ============================================
+
+model CodeExecution {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  language    String
+  code        String
+  testCases   Json
+  results     Json
+  status      ExecutionStatus
+  passed      Boolean
+  createdAt   DateTime @default(now())
+
+  @@index([userId])
+}
+
+enum ExecutionStatus {
+  PENDING
+  RUNNING
+  PASSED
+  FAILED
+  ERROR
+  TIMEOUT
+}
+
+// ============================================
+// SYSTEM
+// ============================================
+
+model SystemConfig {
+  key         String   @id
+  value       Json
+  description String?
+  updatedAt   DateTime @updatedAt
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  action    String
+  entity    String
+  entityId  String?
+  metadata  Json?
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([entity, entityId])
+  @@index([createdAt])
+}

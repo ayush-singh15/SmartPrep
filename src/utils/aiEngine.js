@@ -6,19 +6,19 @@ import { getRoadmapForGoal, GOALS, WEAK_AREAS } from '../data/mockData'
 
 // Build a "context" object with everything the assistant needs to know.
 export function buildContext(progress, profile, practice = [], attempts = []) {
-  const goalId = progress.goalId || 'backend-developer'
+  const goalId = progress?.goalId || 'backend-developer'
   const roadmap = getRoadmapForGoal(goalId)
-  const completed = progress.completedStages || []
-  const current = roadmap.find(s => s.id === progress.currentStage && !completed.includes(s.id)) || null
+  const completed = progress?.completedStages || []
+  const current = roadmap.find(s => s.id === progress?.currentStageId && !completed.includes(s.id)) || null
   const currentIdx = current ? roadmap.indexOf(current) : roadmap.length
   const next = roadmap[currentIdx + 1] || null
   const goal = GOALS.find(g => g.id === goalId)
   // weak areas only from stages the student has touched
   const touched = [...completed, current?.id].filter(Boolean)
   const weak = WEAK_AREAS.filter(w => touched.includes(w.stageId))
-  const dailyMin = Math.round((Number(profile.dailyStudyHours) || 2) * 60)
-  const weakPracticeTopics = Array.from(new Set(attempts.filter(a => a.quality !== "good").map(a => a.topic).filter(Boolean)))
-  const solvedPractice = practice.filter(q => q.status === "done").length
+  const dailyMin = Math.round((Number(profile?.dailyStudyHours) || 2) * 60)
+  const weakPracticeTopics = Array.from(new Set(attempts.filter(a => a.quality !== "GOOD").map(a => a.topic).filter(Boolean)))
+  const solvedPractice = practice.filter(q => q.status === "DONE").length
   return { goal, roadmap, completed, current, next, weak, dailyMin, progress, profile, practice, attempts, weakPracticeTopics, solvedPractice }
 }
 
@@ -151,7 +151,7 @@ Try a quick prompt below.`
 }
 
 export function getAIResponse(message, progress, profile) {
-  const ctx = buildContext(progress, profile)
+  const ctx = buildContext(progress || {}, profile || {})
   return replies[detectIntent(message)](ctx)
 }
 

@@ -10,10 +10,10 @@ export default function Roadmap() {
   const [showSession, setShowSession] = useState(false)
   const roadmap = getRoadmap()
 
-  const goalId = progress.goalId || 'backend-developer'
+  const goalId = progress?.goalId || 'backend-developer'
   const goalData = GOALS.find(g => g.id === goalId)
   const goalLabel = goalId.split('-').map(w => w[0].toUpperCase() + w.slice(1)).join(' ')
-  const completedCount = (progress.completedStages || []).length
+  const completedCount = (progress?.completedStages || []).length
 
   return (
     <div className="w-full flex flex-col gap-4">
@@ -41,10 +41,10 @@ export default function Roadmap() {
             Start a study session
           </button>
         </div>
-        <ProgressBar value={progress.overallPercent || 0} max={100} />
+        <ProgressBar value={progress?.overallPercent || 0} max={100} />
         <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 5, fontSize: '0.75rem' }}>
           <span style={{ color: 'var(--on-surface-dim)' }}>{completedCount} of {roadmap.length} stages complete</span>
-          <span className="mono" style={{ color: 'var(--primary)' }}>{progress.overallPercent || 0}%</span>
+          <span className="mono" style={{ color: 'var(--primary)' }}>{progress?.overallPercent || 0}%</span>
         </div>
       </div>
 

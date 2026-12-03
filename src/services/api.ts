@@ -1,0 +1,564 @@
+// SmartPrep Frontend API Client
+// Production-ready API client with proper error handling
+
+const isDev = import.meta.env.DEV
+const API_BASE = isDev ? 'http://localhost:5000/api' : '/api'
+
+// ============================================
+// TYPES
+// ============================================
+
+export interface ApiResponse<T = unknown> {
+  success: boolean
+  data?: T
+  error?: string
+  message?: string
+  meta?: Record<string, unknown>
+}
+
+export interface User {
+  id: string
+  email: string
+  username: string
+  name: string
+  role: string
+  emailVerified: boolean
+  createdAt: string
+  lastLoginAt?: string
+  profile?: Profile
+  progress?: Progress
+  gamification?: Gamification
+}
+
+export interface Profile {
+  id: string
+  userId: string
+  degree?: string
+  branch?: string
+  year?: string
+  semester?: string
+  section?: string
+  rollNo?: string
+  dailyStudyHours: number
+  currentGoalId?: string
+  bio?: string
+  githubUrl?: string
+  linkedinUrl?: string
+  leetcodeUrl?: string
+}
+
+export interface Progress {
+  id: string
+  userId: string
+  goalId: string
+  currentStageId?: string
+  completedStages: string[]
+  overallPercent: number
+  weeklyHours: number
+  weeklyTarget: number
+  streak: number
+  bestStreak: number
+  masteredTopics: string[]
+  goal?: Goal
+  currentStage?: Stage
+}
+
+export interface Goal {
+  id: string
+  title: string
+  subtitle: string
+  icon: string
+  description: string
+  duration: string
+  stagesCount: number
+  difficulty: string
+  implemented: boolean
+  stages?: Stage[]
+}
+
+export interface Stage {
+  id: string
+  goalId: string
+  stageNumber: number
+  code: string
+  title: string
+  subtitle: string
+  topics: string[]
+  resources: Resource[]
+  outcome: string
+  todayFocus?: string
+  todayDescription?: string
+  estimatedMinutes: number
+  estimatedHours?: number
+  status?: 'locked' | 'upcoming' | 'current' | 'completed'
+  completedTopicCount?: number
+  topicCount?: number
+}
+
+export interface Resource {
+  type: string
+  title: string
+  url?: string
+}
+
+export interface Activity {
+  id: string
+  userId: string
+  text: string
+  time: string
+  color: string
+  metadata?: Record<string, unknown>
+  createdAt: string
+}
+
+export interface StudySession {
+  id: string
+  userId: string
+  durationMinutes: number
+  stageId?: string
+  stage?: Stage
+  completedAt: string
+}
+
+export interface PracticeItem {
+  id: string
+  userId: string
+  title: string
+  url?: string
+  topic?: string
+  source: string
+  status: 'TODO' | 'IN_PROGRESS' | 'DONE' | 'ARCHIVED'
+  solvedAt?: string
+  createdAt: string
+  attempts?: PracticeAttempt[]
+}
+
+export interface PracticeAttempt {
+  id: string
+  userId: string
+  practiceItemId: string
+  title: string
+  topic?: string
+  answerLength: number
+  quality: 'GOOD' | 'NEEDS_DETAIL' | 'POOR'
+  feedback?: string
+  xpAwarded: boolean
+  createdAt: string
+}
+
+export interface Gamification {
+  id: string
+  userId: string
+  xp: number
+  solvedCount: number
+  lastSolvedDate?: string
+  streak: number
+  bestStreak: number
+  badges: string[]
+}
+
+export interface WeakArea {
+  id: string
+  userId: string
+  stageId: string
+  topic: string
+  severity: 'ERROR' | 'WARNING' | 'INFO'
+  action: string
+  timeEstimate: string
+  resolved: boolean
+  resolvedAt?: string
+}
+
+export interface DiagnosticQuestion {
+  id: string
+  topic: string
+  question: string
+  options: { text: string }[]
+  explanation: string
+}
+
+export interface DiagnosticResult {
+  score: number
+  total: number
+  passed: boolean
+  results: Array<{
+    questionId: string
+    isCorrect: boolean
+    correctIndex: number
+    explanation: string
+  }>
+  remainingWeakAreas: WeakArea[]
+}
+
+export interface CodeExecutionResult {
+  status: 'passed' | 'failed' | 'rejected' | 'ERROR'
+  passed: boolean
+  message: string
+  results: Array<{
+    id: number
+    status: string
+    passed: boolean
+    stdout?: string
+    stderr?: string
+    compileOutput?: string
+    time?: number
+    memory?: number
+  }>
+}
+
+export interface AIReply {
+  reply: string
+  intent: string
+  timestamp: string
+}
+
+export interface WeeklyStats {
+  dailyStats: Array<{
+    date: string
+    day: string
+    minutes: number
+    hours: number
+    sessions: number
+  }>
+  totalMinutes: number
+  totalHours: number
+  targetHours: number
+  weeklyPct: number
+  streak: number
+}
+
+// ============================================
+// API CLIENT
+// ============================================
+
+class ApiClient {
+  private baseUrl: string
+
+  constructor(baseUrl: string) {
+    this.baseUrl = baseUrl
+  }
+
+  private async request<T>(endpoint: string, options: RequestInit = {}): Promise<ApiResponse<T>> {
+    const url = `${this.baseUrl}${endpoint}`
+
+    const config: RequestInit = {
+      headers: {
+        'Content-Type': 'application/json',
+        ...options.headers,
+      },
+      credentials: 'include', // Important for cookies
+      ...options,
+    }
+
+    try {
+      const response = await fetch(url, config)
+
+      // Handle non-JSON responses
+      const contentType = response.headers.get('content-type')
+      if (!contentType?.includes('application/json')) {
+        const text = await response.text()
+        throw new Error(`Expected JSON, got: ${text.slice(0, 200)}`)
+      }
+
+      const data: ApiResponse<T> = await response.json()
+
+      if (!response.ok) {
+        // Create error with status code
+        const error = new Error(data.message || data.error || `HTTP ${response.status}`)
+        ;(error as any).status = response.status
+        ;(error as any).code = data.error
+        ;(error as any).details = data.meta
+        throw error
+      }
+
+      return data
+    } catch (error) {
+      console.warn(`[API] ${endpoint} failed:`, error)
+      throw error
+    }
+  }
+
+  // ============================================
+  // AUTH
+  // ============================================
+
+  async login(credentials: { identifier: string; password: string; remember?: boolean }) {
+    return this.request<{ user: User; accessToken: string; refreshToken?: string }>('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify(credentials),
+    })
+  }
+
+  async register(data: {
+    name: string
+    username: string
+    email: string
+    password: string
+    confirmPassword?: string
+    goalId?: string
+    dailyStudyHours?: number
+  }) {
+    return this.request<{ user: User; accessToken: string; refreshToken: string }>('/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({ ...data, confirmPassword: data.confirmPassword ?? data.password }),
+    })
+  }
+
+  async logout() {
+    return this.request('/auth/logout', { method: 'POST' })
+  }
+
+  async refreshToken() {
+    return this.request<{ user: User; accessToken: string }>('/auth/refresh', { method: 'POST' })
+  }
+
+  async getMe() {
+    return this.request<{ user: User }>('/auth/me')
+  }
+
+  async forgotPassword(email: string) {
+    return this.request('/auth/forgot-password', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    })
+  }
+
+  async changePassword(currentPassword: string, newPassword: string) {
+    return this.request('/auth/change-password', {
+      method: 'POST',
+      body: JSON.stringify({ currentPassword, newPassword }),
+    })
+  }
+
+  // ============================================
+  // PROFILE
+  // ============================================
+
+  async getProfile() {
+    return this.request<{ user: User }>('/profile')
+  }
+
+  async updateProfile(updates: Partial<Profile>) {
+    return this.request<{ profile: Profile }>('/profile', {
+      method: 'PUT',
+      body: JSON.stringify(updates),
+    })
+  }
+
+  // ============================================
+  // GOALS
+  // ============================================
+
+  async getGoals() {
+    return this.request<{ goals: Goal[] }>('/goals')
+  }
+
+  async getGoal(goalId: string) {
+    return this.request<{ goal: Goal }>(`/goals/${goalId}`)
+  }
+
+  // ============================================
+  // ROADMAP
+  // ============================================
+
+  async getRoadmap(goalId: string) {
+    return this.request<{
+      goalId: string
+      stages: Stage[]
+      masteredTopics: string[]
+      currentStageId?: string
+      overallPercent: number
+    }>(`/roadmap/${goalId}`)
+  }
+
+  async selectGoal(goalId: string) {
+    return this.request('/roadmap/select-goal', {
+      method: 'POST',
+      body: JSON.stringify({ goalId }),
+    })
+  }
+
+  async completeStage(stageId: string) {
+    return this.request<{ progress: Progress; completedStage?: Stage }>('/roadmap/complete-stage', {
+      method: 'POST',
+      body: JSON.stringify({ stageId }),
+    })
+  }
+
+  async toggleTopic(topic: string) {
+    return this.request('/roadmap/toggle-topic', {
+      method: 'POST',
+      body: JSON.stringify({ topic }),
+    })
+  }
+
+  // ============================================
+  // PROGRESS
+  // ============================================
+
+  async getProgress() {
+    return this.request<{
+      progress: Progress
+      activity: Activity[]
+      sessions: StudySession[]
+      weakAreas: WeakArea[]
+      weeklyHours: number
+    }>('/progress')
+  }
+
+  async logSession(durationMinutes: number, stageId?: string) {
+    return this.request('/progress/session', {
+      method: 'POST',
+      body: JSON.stringify({ durationMinutes, stageId }),
+    })
+  }
+
+  async getWeeklyStats() {
+    return this.request<WeeklyStats>('/progress/weekly')
+  }
+
+  // ============================================
+  // PRACTICE
+  // ============================================
+
+  async getPracticeQuestions(params?: { topic?: string; status?: string; limit?: number; offset?: number }) {
+    const search = new URLSearchParams()
+    if (params?.topic) search.set('topic', params.topic)
+    if (params?.status) search.set('status', params.status)
+    if (params?.limit) search.set('limit', String(params.limit))
+    if (params?.offset) search.set('offset', String(params.offset))
+    return this.request<{
+      items: PracticeItem[]
+      pagination: { total: number; limit: number; offset: number }
+    }>(`/practice?${search}`)
+  }
+
+  async addPracticeQuestion(question: {
+    title: string
+    url?: string
+    topic?: string
+    source?: string
+  }) {
+    return this.request<{ item: PracticeItem }>('/practice', {
+      method: 'POST',
+      body: JSON.stringify(question),
+    })
+  }
+
+  async togglePracticeQuestion(questionId: string) {
+    return this.request('/practice/toggle', {
+      method: 'POST',
+      body: JSON.stringify({ questionId }),
+    })
+  }
+
+  async markPracticeSolved(questionId: string) {
+    return this.request('/practice/solve', {
+      method: 'POST',
+      body: JSON.stringify({ questionId }),
+    })
+  }
+
+  async reviewSolution(data: {
+    questionId: string
+    title: string
+    topic?: string
+    solution: string
+    language: string
+    testCases?: Array<{ id: number; input: string; expected: string }>
+  }) {
+    return this.request('/practice/review', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  }
+
+  async removePracticeQuestion(questionId: string) {
+    return this.request(`/practice/${questionId}`, { method: 'DELETE' })
+  }
+
+  async getPracticeTopics() {
+    return this.request<{ topics: string[] }>('/practice/topics/list')
+  }
+
+  async getWeakTopics() {
+    return this.request<{ weakTopics: Array<{ topic: string; count: number }> }>('/practice/weak-topics')
+  }
+
+  // ============================================
+  // AI KERNEL
+  // ============================================
+
+  async queryAI(message: string) {
+    return this.request<AIReply>('/ai/kernel', {
+      method: 'POST',
+      body: JSON.stringify({ message }),
+    })
+  }
+
+  async getAIPrompts() {
+    return this.request<{ prompts: string[] }>('/ai/prompts')
+  }
+
+  // ============================================
+  // DIAGNOSTIC
+  // ============================================
+
+  async getDiagnosticQuiz() {
+    return this.request<{ questions: DiagnosticQuestion[] }>('/diagnostic/quiz')
+  }
+
+  async submitDiagnosticQuiz(answers: Array<{ questionId: string; selectedIndex: number }>) {
+    return this.request<DiagnosticResult>('/diagnostic/submit', {
+      method: 'POST',
+      body: JSON.stringify({ answers }),
+    })
+  }
+
+  async getDiagnosticHistory() {
+    return this.request<{ attempts: any[] }>('/diagnostic/history')
+  }
+
+  // ============================================
+  // CODE RUNNER
+  // ============================================
+
+  async runCode(data: {
+    language: string
+    code: string
+    testCases?: Array<{ id: number; input: string; expected: string }>
+  }) {
+    return this.request<CodeExecutionResult>('/code/run', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  }
+
+  async getCodeHistory(params?: { limit?: number; offset?: number }) {
+    const search = new URLSearchParams()
+    if (params?.limit) search.set('limit', String(params.limit))
+    if (params?.offset) search.set('offset', String(params.offset))
+    return this.request<{
+      executions: any[]
+      pagination: { total: number; limit: number; offset: number }
+    }>(`/code/history?${search}`)
+  }
+
+  async getSupportedLanguages() {
+    return this.request<{ languages: Array<{ id: string; name: string; version: string; extensions: string[] }> }>('/code/languages')
+  }
+
+  // ============================================
+  // SYSTEM
+  // ============================================
+
+  async checkHealth() {
+    return this.request('/health')
+  }
+
+  async getApiDocs() {
+    return this.request('/')
+  }
+}
+
+export const api = new ApiClient(API_BASE)

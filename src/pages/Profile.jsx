@@ -26,14 +26,14 @@ export default function Profile() {
   }
 
   function handleGoalChange(goalId) {
-    if (goalId === progress.goalId) return
+    if (goalId === progress?.goalId) return
     if (window.confirm('Changing your goal will reset progress. Continue?')) {
       selectGoal(goalId)
       handleChange('currentGoal', goalId)
     }
   }
 
-  const goalLabel = (progress.goalId || 'backend-developer')
+  const goalLabel = (progress?.goalId || 'backend-developer')
     .split('-').map(w => w[0].toUpperCase() + w.slice(1)).join(' ')
 
   return (

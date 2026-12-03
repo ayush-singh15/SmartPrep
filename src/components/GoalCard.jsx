@@ -20,7 +20,7 @@ const DIFF_COLOR = {
 export default function GoalCard({ goal }) {
   const { progress, selectGoal } = useApp()
   const navigate = useNavigate()
-  const isActive = progress.goalId === goal.id
+  const isActive = progress?.goalId === goal.id
   const trackTheme = TRACK_COLORS[goal.id] || TRACK_COLORS['backend-developer']
 
   function handleSelect() {

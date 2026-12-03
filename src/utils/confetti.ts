@@ -1,5 +1,5 @@
 // Lightweight zero-dependency Canvas Confetti utility
-export function triggerConfetti() {
+export function triggerConfetti(): void {
   if (typeof window === 'undefined') return
 
   const canvas = document.createElement('canvas')
@@ -13,11 +13,14 @@ export function triggerConfetti() {
   document.body.appendChild(canvas)
 
   const ctx = canvas.getContext('2d')
+  if (!ctx) return
+  const context: CanvasRenderingContext2D = ctx
+
   canvas.width = window.innerWidth
   canvas.height = window.innerHeight
 
   const colors = ['#2dd4bf', '#38bdf8', '#818cf8', '#fb7185', '#fbbf24', '#34d399', '#f472b6']
-  const particles = []
+  const particles: any[] = []
   const count = 75
 
   for (let i = 0; i < count; i++) {
@@ -35,11 +38,11 @@ export function triggerConfetti() {
     })
   }
 
-  let animationId
+  let animationId: number
   const startTime = Date.now()
 
-  function update() {
-    ctx.clearRect(0, 0, canvas.width, canvas.height)
+  function update(): void {
+    context.clearRect(0, 0, canvas.width, canvas.height)
     let active = false
 
     particles.forEach(p => {
@@ -51,13 +54,13 @@ export function triggerConfetti() {
 
       if (p.opacity > 0) {
         active = true
-        ctx.save()
-        ctx.translate(p.x, p.y)
-        ctx.rotate((p.rotation * Math.PI) / 180)
-        ctx.fillStyle = p.color
-        ctx.globalAlpha = Math.max(0, p.opacity)
-        ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.6)
-        ctx.restore()
+        context.save()
+        context.translate(p.x, p.y)
+        context.rotate((p.rotation * Math.PI) / 180)
+        context.fillStyle = p.color
+        context.globalAlpha = Math.max(0, p.opacity)
+        context.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.6)
+        context.restore()
       }
     })
 

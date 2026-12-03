@@ -14,7 +14,7 @@ const TIMELINE_LANES = ['Goal selected', 'Skills mapped', 'Practice verified', '
 export default function Landing() {
   const navigate = useNavigate()
   const { profile, progress } = useApp()
-  const firstName = profile.name?.split(' ')[0] || 'student'
+  const firstName = profile?.name?.split(' ')[0] || 'student'
 
   return (
     <div className="sp-home">
@@ -27,7 +27,7 @@ export default function Landing() {
             <button className="sp-btn-primary sp-home-primary" onClick={() => navigate('/dashboard')}>Open my workspace <span className="material-symbols-outlined">arrow_forward</span></button>
             <button className="sp-btn-secondary sp-home-secondary" onClick={() => navigate('/how-it-works')}>See how it works</button>
           </div>
-          <div className="sp-home-note"><span className="material-symbols-outlined">check_circle</span> Your workspace is ready, {firstName} · {progress.overallPercent || 0}% complete</div>
+          <div className="sp-home-note"><span className="material-symbols-outlined">check_circle</span> Your workspace is ready, {firstName} · {progress?.overallPercent || 0}% complete</div>
         </div>
 
         <div className="sp-home-preview" aria-label="SmartPrep workspace preview">
