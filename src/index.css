@@ -3690,3 +3690,48 @@ a {
 .sp-spin-slow {
   animation: sp-spin-slow 7s linear infinite;
 }
+
+/* ============================================
+   SMARTPHONE & TOUCHSCREEN OPTIMIZATIONS
+   ============================================ */
+html, body {
+  overflow-x: clip;
+}
+
+@media (max-width: 640px) {
+  /* Prevent iOS Safari auto-zoom on form focus */
+  input, select, textarea {
+    font-size: 16px !important;
+  }
+
+  /* Safe bottom clearance above fixed BottomNavigation on notched phones */
+  main {
+    padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+
+  /* Crisp Landing hero & timeline layout on 360px-430px phones */
+  .sp-home {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+  .sp-home-actions {
+    flex-direction: column;
+    width: 100%;
+  }
+  .sp-home-actions button {
+    width: 100%;
+    min-height: 46px;
+    justify-content: center;
+  }
+  .sp-timeline-node {
+    padding: 6px 8px;
+    font-size: 0.65rem;
+    max-width: 44%;
+  }
+  .sp-card {
+    border-radius: 14px;
+  }
+  .sp-cmdk-backdrop {
+    padding: 8vh 0.75rem 1.5rem;
+  }
+}

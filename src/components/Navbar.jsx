@@ -111,6 +111,8 @@ export default function Navbar({ onOpenCommand } = {}) {
                   </div>
                 </div>
                 <MenuItem id="menu-profile" icon="person" label="Profile & Settings" onClick={() => { setMenuOpen(false); navigate('/profile') }} />
+                <MenuItem id="menu-goals" icon="explore" label="Career goals" onClick={() => { setMenuOpen(false); navigate('/goals') }} />
+                <MenuItem id="menu-how" icon="help_outline" label="How it works" onClick={() => { setMenuOpen(false); navigate('/how-it-works') }} />
                 <MenuItem id="menu-switch" icon="switch_account" label="Switch account" onClick={handleSignOut} />
                 <MenuItem id="menu-signout" icon="logout" label="Sign out" danger onClick={handleSignOut} />
               </div>
