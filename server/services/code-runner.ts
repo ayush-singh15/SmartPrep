@@ -3,6 +3,7 @@
 
 const JUDGE0_URL = process.env.JUDGE0_URL || 'https://ce.judge0.com'
 const JUDGE0_API_KEY = process.env.JUDGE0_API_KEY
+const JUDGE0_TIMEOUT_MS = 15_000
 
 const LANGUAGE_IDS: Record<string, number> = {
   JavaScript: 63,
@@ -55,16 +56,24 @@ export async function runJudge0({ language, code, testCases }: RunOptions): Prom
   const results = []
 
   for (const test of testCases) {
-    const response = await fetch(`${baseUrl}/submissions?base64_encoded=false&wait=true`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        language_id: languageId,
-        source_code: code,
-        stdin: test.input,
-        expected_output: test.expected,
-      }),
-    })
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), JUDGE0_TIMEOUT_MS)
+    let response: Response
+    try {
+      response = await fetch(`${baseUrl}/submissions?base64_encoded=false&wait=true`, {
+        method: 'POST',
+        headers,
+        signal: controller.signal,
+        body: JSON.stringify({
+          language_id: languageId,
+          source_code: code,
+          stdin: test.input,
+          expected_output: test.expected,
+        }),
+      })
+    } finally {
+      clearTimeout(timeout)
+    }
 
     if (!response.ok) {
       const errorText = await response.text()

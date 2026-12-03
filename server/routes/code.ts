@@ -10,6 +10,8 @@ import { successResponse, createErrorResponse, ErrorCodes, HttpStatus } from '..
 import { runJudge0 } from '../services/code-runner.js'
 
 const router = Router()
+const MAX_HISTORY_LIMIT = 50
+const MAX_HISTORY_OFFSET = 100_000
 
 // ============================================
 // LANGUAGE PATTERNS (basic validation)
@@ -119,14 +121,21 @@ router.get('/history', asyncHandler(async (req: Request, res: Response) => {
     return
   }
 
-  const { limit = '20', offset = '0' } = req.query
+  const requestedLimit = Number.parseInt(String(req.query.limit ?? '20'), 10)
+  const requestedOffset = Number.parseInt(String(req.query.offset ?? '0'), 10)
+  const limit = Number.isFinite(requestedLimit)
+    ? Math.min(Math.max(requestedLimit, 1), MAX_HISTORY_LIMIT)
+    : 20
+  const offset = Number.isFinite(requestedOffset)
+    ? Math.min(Math.max(requestedOffset, 0), MAX_HISTORY_OFFSET)
+    : 0
 
   const [executions, total] = await Promise.all([
     prisma.codeExecution.findMany({
       where: { userId: req.userId },
       orderBy: { createdAt: 'desc' },
-      take: parseInt(limit as string),
-      skip: parseInt(offset as string),
+      take: limit,
+      skip: offset,
     }),
     prisma.codeExecution.count({ where: { userId: req.userId } }),
   ])
@@ -135,8 +144,8 @@ router.get('/history', asyncHandler(async (req: Request, res: Response) => {
     executions,
     pagination: {
       total,
-      limit: parseInt(limit as string),
-      offset: parseInt(offset as string),
+      limit,
+      offset,
     },
   }))
 }))
