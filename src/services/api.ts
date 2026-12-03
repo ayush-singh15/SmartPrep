@@ -294,12 +294,13 @@ class ApiClient {
     username: string
     email: string
     password: string
+    confirmPassword?: string
     goalId?: string
     dailyStudyHours?: number
   }) {
     return this.request<{ user: User; accessToken: string; refreshToken: string }>('/auth/register', {
       method: 'POST',
-      body: JSON.stringify(data),
+      body: JSON.stringify({ ...data, confirmPassword: data.confirmPassword ?? data.password }),
     })
   }
 

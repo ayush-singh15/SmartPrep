@@ -130,10 +130,11 @@ class AuthService {
     username: string
     email: string
     password: string
+    confirmPassword?: string
     goalId?: string
     dailyStudyHours?: number
   }): Promise<AuthSession> {
-    const response = await api.register(data)
+    const response = await api.register({ ...data, confirmPassword: data.confirmPassword ?? data.password })
 
     if (!response.success || !response.data) {
       throw new Error(response.message || response.error || 'Registration failed')

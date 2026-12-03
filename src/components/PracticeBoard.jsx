@@ -54,7 +54,7 @@ const SHEET = [
 const EMPTY_FORM = { title: '', url: '', topic: '', source: 'LeetCode' }
 
 export default function PracticeBoard() {
-  const { practice, attempts, addPracticeQuestion, togglePracticeQuestion, markPracticeSolved, removePracticeQuestion, recordPracticeAttempt, awardPracticeXp } = useApp()
+  const { practice, attempts, addPracticeQuestion, togglePracticeQuestion, markPracticeSolved, removePracticeQuestion, recordPracticeAttempt, reviewSolution, awardPracticeXp } = useApp()
   const [form, setForm] = useState(EMPTY_FORM)
   const [showForm, setShowForm] = useState(false)
   const [activeTopic, setActiveTopic] = useState('All topics')
@@ -69,6 +69,7 @@ export default function PracticeBoard() {
   const [running, setRunning] = useState(false)
   const [testCases, setTestCases] = useState([{ id: 1, input: '', expected: '' }])
   const [solutionFeedback, setSolutionFeedback] = useState(null)
+  const [reviewing, setReviewing] = useState(false)
   const [showCode, setShowCode] = useState(false)
 
   const done = practice.filter(item => item.status === 'DONE').length
@@ -118,11 +119,13 @@ export default function PracticeBoard() {
     }
     setRunning(true)
     try {
-      const result = await api.runCode({ language, code: text, testCases })
+      const response = await api.runCode({ language, code: text, testCases })
+      const result = response?.data || response
+      const status = String(result?.status || '').toLowerCase()
       setRunResult({
-        type: result.status === 'passed' || result.status === 'accepted-for-review' ? 'success' : 'error',
-        text: result.message || 'Backend validation complete.',
-        results: result.results || [],
+        type: status === 'passed' || status === 'accepted-for-review' ? 'success' : 'error',
+        text: response?.message || result?.message || 'Backend validation complete.',
+        results: result?.results || [],
       })
     } catch {
       setRunResult({ type: 'error', text: 'The backend runner is unavailable. Your solution was not executed.' })
@@ -130,7 +133,7 @@ export default function PracticeBoard() {
       setRunning(false)
     }
   }
-  function reviewSolution(e) {
+  async function reviewSolutionSubmit(e) {
     e.preventDefault()
     const text = solution.trim()
     if (text.length < 30) { setSolutionFeedback({ type: 'hint', text: 'Please add a more complete solution before checking it.' }); return }
@@ -138,9 +141,16 @@ export default function PracticeBoard() {
     const hasReasoning = /(complexity|because|approach|algorithm|time|space)/i.test(text)
     const quality = hasCode && hasReasoning ? 'good' : 'needs-detail'
     const message = quality === 'good' ? 'Your solution contains code and reasoning. Review the edge cases, then mark the question solved.' : 'Add both the implementation and a short explanation of the approach and complexity.'
-    recordPracticeAttempt({ questionId: selected.id, title: selected.title, topic: selected.topic, answerLength: text.length, quality, feedback: message })
-    if (quality === 'good') { markPracticeSolved(selected.id); awardPracticeXp(selected.id); setSolutionFeedback({ type: 'success', text: message + ' Question marked solved.' }); return }
-    setSolutionFeedback({ type: 'hint', text: message })
+    setReviewing(true)
+    try {
+      const result = await reviewSolution({ questionId: selected.id, title: selected.title, topic: selected.topic, solution: text, language, testCases })
+      const good = result?.quality === 'GOOD'
+      setSolutionFeedback({ type: good ? 'success' : 'hint', text: result?.message || (good ? 'Solution reviewed successfully.' : message) })
+    } catch {
+      recordPracticeAttempt({ questionId: selected.id, title: selected.title, topic: selected.topic, answerLength: text.length, quality: quality === 'good' ? 'GOOD' : 'NEEDS_DETAIL', feedback: message })
+      if (quality === 'good') { markPracticeSolved(selected.id); awardPracticeXp(selected.id) }
+      setSolutionFeedback({ type: quality === 'good' ? 'success' : 'hint', text: quality === 'good' ? message + ' Question marked solved.' : message })
+    } finally { setReviewing(false) }
   }
 
   function reviewAnswer(e) {
@@ -151,7 +161,7 @@ export default function PracticeBoard() {
       return
     }
     const hasComplexity = /(complexity|o\s*\(|time|space)/i.test(text)
-    const quality = hasComplexity ? 'good' : 'needs-detail'
+    const quality = hasComplexity ? 'GOOD' : 'NEEDS_DETAIL'
     const feedbackText = hasComplexity ? 'Good explanation structure. Compare it with the official solution, then mark the question solved.' : 'Your idea is useful. Add the time and space complexity before marking it solved.'
     recordPracticeAttempt({ questionId: selected.id, title: selected.title, topic: selected.topic, answerLength: text.length, quality, feedback: feedbackText })
     setFeedback({ type: hasComplexity ? 'success' : 'hint', text: feedbackText })
@@ -173,10 +183,10 @@ export default function PracticeBoard() {
       <div className="sp-practice-stats"><div><strong>{practice.length}</strong><span>in your queue</span></div><div><strong>{done}</strong><span>solved</span></div><div><strong>{practice.length ? Math.round(done / practice.length * 100) : 0}%</strong><span>completion</span></div></div>
       {showForm && <form className="sp-practice-form" onSubmit={submit}><input autoFocus placeholder="Question name" value={form.title} onChange={e => setForm({ ...form, title: e.target.value })} /><input placeholder="Link (optional)" value={form.url} onChange={e => setForm({ ...form, url: e.target.value })} /><input placeholder="Topic" value={form.topic} onChange={e => setForm({ ...form, topic: e.target.value })} /><select value={form.source} onChange={e => setForm({ ...form, source: e.target.value })}><option>LeetCode</option><option>HackerRank</option><option>Class / notes</option><option>Personal</option></select><button className="sp-btn-primary" type="submit">Save</button></form>}
       <div className="sp-practice-toolbar"><div className="sp-practice-filters"><button className={activeTopic === 'All topics' ? 'active' : ''} onClick={() => setActiveTopic('All topics')}>All topics</button>{topics.map(topic => <button key={topic} className={activeTopic === topic ? 'active' : ''} onClick={() => setActiveTopic(topic)}>{topic}</button>)}</div><button className="sp-sheet-toggle" onClick={() => setShowSheet(value => !value)}><span className="material-symbols-outlined">{showSheet ? 'expand_less' : 'expand_more'}</span> Topic sheet</button></div>
-      <div className="sp-practice-list">{questions.length === 0 ? <div className="sp-practice-empty"><span className="material-symbols-outlined">playlist_add</span><p>Your queue is empty. Add a question or pick one from the topic sheet.</p></div> : questions.map(item => <div className={`sp-practice-item ${item.status === 'done' ? 'is-done' : ''}`} key={item.id}><button className="sp-practice-check" onClick={() => togglePracticeQuestion(item.id)} aria-label="Toggle solved"><span className="material-symbols-outlined">{item.status === 'done' ? 'check_circle' : 'radio_button_unchecked'}</span></button><button className="sp-practice-copy sp-practice-open-answer" onClick={() => openReview(item)}><strong>{item.title}</strong><span>{item.topic || 'General practice'} · {item.source} · explain your approach</span></button>{item.url && <a href={item.url} target="_blank" rel="noreferrer" className="sp-practice-open"><span className="material-symbols-outlined">open_in_new</span></a>}<button className="sp-practice-delete" onClick={() => removePracticeQuestion(item.id)} aria-label="Delete question"><span className="material-symbols-outlined">delete</span></button></div>)}</div>
+      <div className="sp-practice-list">{questions.length === 0 ? <div className="sp-practice-empty"><span className="material-symbols-outlined">playlist_add</span><p>Your queue is empty. Add a question or pick one from the topic sheet.</p></div> : questions.map(item => <div className={`sp-practice-item ${item.status === 'DONE' ? 'is-done' : ''}`} key={item.id}><button className="sp-practice-check" onClick={() => togglePracticeQuestion(item.id)} aria-label="Toggle solved"><span className="material-symbols-outlined">{item.status === 'DONE' ? 'check_circle' : 'radio_button_unchecked'}</span></button><button className="sp-practice-copy sp-practice-open-answer" onClick={() => openReview(item)}><strong>{item.title}</strong><span>{item.topic || 'General practice'} · {item.source} · explain your approach</span></button>{item.url && <a href={item.url} target="_blank" rel="noreferrer" className="sp-practice-open"><span className="material-symbols-outlined">open_in_new</span></a>}<button className="sp-practice-delete" onClick={() => removePracticeQuestion(item.id)} aria-label="Delete question"><span className="material-symbols-outlined">delete</span></button></div>)}</div>
     </main>
     {showSheet && <aside className="sp-sheet"><div className="sp-sheet-header"><div><span className="sp-eyebrow">SmartPrep topic sheet</span><h2>Pick today’s topic</h2></div><span className="sp-sheet-count">{SHEET.length} topics</span></div>{SHEET.map(group => <section key={group.topic} className="sp-sheet-group"><h3>{group.topic}</h3>{group.items.map(title => { const already = practice.some(item => item.title === title); return <button key={title} disabled={already} onClick={() => addSheetQuestion(title, group.topic)}><span className="material-symbols-outlined">{already ? 'check_circle' : 'add_circle'}</span><span>{title}</span></button> })}</section>)}<p className="sp-sheet-note">A curated SmartPrep starter sheet. We can expand it with difficulty, daily plans, explanations, and leaderboards next.</p></aside>}
-    {selected && <div className="sp-answer-modal"><div className="sp-answer-card"><button className="sp-answer-close" onClick={() => setSelected(null)} aria-label="Close review"><span className="material-symbols-outlined">close</span></button><span className="sp-eyebrow">Explain your solution</span><h2>{selected.title}</h2><p>Write your approach in your own words. SmartPrep checks whether you included an idea, complexity, and edge case.</p><form onSubmit={reviewAnswer}><textarea autoFocus value={answer} onChange={e => setAnswer(e.target.value)} placeholder="I would solve this by..." rows={7} /><button className="sp-btn-primary" type="submit">Check my explanation</button></form>{feedback && <div className={`sp-answer-feedback ${feedback.type}`}><span className="material-symbols-outlined">{feedback.type === 'success' ? 'check_circle' : 'lightbulb'}</span>{feedback.text}</div>}<button type="button" className="sp-code-toggle" onClick={() => setShowCode(value => !value)}><span className="material-symbols-outlined">{showCode ? "expand_less" : "code"}</span>{showCode ? "Hide code workspace" : "Paste or write your solution"}</button>{showCode && <form className="sp-solution-form" onSubmit={reviewSolution}><label>Your solution <span>Paste code or write pseudocode</span></label><select className="sp-language-select" value={language} onChange={e => { setLanguage(e.target.value); setSolution(TEMPLATES[e.target.value]?.[selected?.title] || "") }}><option>JavaScript</option><option>Python</option><option>Java</option><option>C++</option></select><button type="button" className="sp-template-button" onClick={loadTemplate}>Load starter template</button><textarea value={solution} onChange={e => setSolution(e.target.value)} placeholder="Paste your solution here..." rows={9} /><div className="sp-test-cases"><label>Sample test cases <span>These inputs are sent to the code runner</span></label>{testCases.map(test => <div className="sp-test-row" key={test.id}><input placeholder="Input" value={test.input} onChange={e => updateTestCase(test.id, "input", e.target.value)} /><input placeholder="Expected output" value={test.expected} onChange={e => updateTestCase(test.id, "expected", e.target.value)} /></div>)}<button type="button" className="sp-test-add" onClick={() => setTestCases(cases => [...cases, { id: Date.now(), input: "", expected: "" }])}>+ Add test case</button></div><div className="sp-solution-actions"><button className="sp-btn-secondary" type="button" onClick={runSolution}>{running ? "Checking..." : "Run backend check"}</button><button className="sp-btn-secondary" type="submit">Review solution</button></div>{runResult && <div className={`sp-answer-feedback ${runResult.type}`}><span className="material-symbols-outlined">{runResult.type === 'success' ? 'check_circle' : 'error'}</span><div><strong>{runResult.text}</strong>{runResult.results?.map(test => <div key={test.id} className="sp-run-result"><span>{test.passed ? '✓' : '✕'} Test {test.id}: {test.status}</span>{test.stderr && <small>{test.stderr}</small>}{test.compileOutput && <small>{test.compileOutput}</small>}{test.stdout && <small>Output: {test.stdout}</small>}</div>)}</div></div>}</form>}{showCode && solutionFeedback && <div className={`sp-answer-feedback ${solutionFeedback.type}`}><span className="material-symbols-outlined">{solutionFeedback.type === 'success' ? 'check_circle' : 'lightbulb'}</span>{solutionFeedback.text}</div>}</div></div>}
+    {selected && <div className="sp-answer-modal"><div className="sp-answer-card"><button className="sp-answer-close" onClick={() => setSelected(null)} aria-label="Close review"><span className="material-symbols-outlined">close</span></button><span className="sp-eyebrow">Explain your solution</span><h2>{selected.title}</h2><p>Write your approach in your own words. SmartPrep checks whether you included an idea, complexity, and edge case.</p><form onSubmit={reviewAnswer}><textarea autoFocus value={answer} onChange={e => setAnswer(e.target.value)} placeholder="I would solve this by..." rows={7} /><button className="sp-btn-primary" type="submit">Check my explanation</button></form>{feedback && <div className={`sp-answer-feedback ${feedback.type}`}><span className="material-symbols-outlined">{feedback.type === 'success' ? 'check_circle' : 'lightbulb'}</span>{feedback.text}</div>}<button type="button" className="sp-code-toggle" onClick={() => setShowCode(value => !value)}><span className="material-symbols-outlined">{showCode ? "expand_less" : "code"}</span>{showCode ? "Hide code workspace" : "Paste or write your solution"}</button>{showCode && <form className="sp-solution-form" onSubmit={reviewSolutionSubmit}><label>Your solution <span>Paste code or write pseudocode</span></label><select className="sp-language-select" value={language} onChange={e => { setLanguage(e.target.value); setSolution(TEMPLATES[e.target.value]?.[selected?.title] || "") }}><option>JavaScript</option><option>Python</option><option>Java</option><option>C++</option></select><button type="button" className="sp-template-button" onClick={loadTemplate}>Load starter template</button><textarea value={solution} onChange={e => setSolution(e.target.value)} placeholder="Paste your solution here..." rows={9} /><div className="sp-test-cases"><label>Sample test cases <span>These inputs are sent to the code runner</span></label>{testCases.map(test => <div className="sp-test-row" key={test.id}><input placeholder="Input" value={test.input} onChange={e => updateTestCase(test.id, "input", e.target.value)} /><input placeholder="Expected output" value={test.expected} onChange={e => updateTestCase(test.id, "expected", e.target.value)} /></div>)}<button type="button" className="sp-test-add" onClick={() => setTestCases(cases => [...cases, { id: Date.now(), input: "", expected: "" }])}>+ Add test case</button></div><div className="sp-solution-actions"><button className="sp-btn-secondary" type="button" onClick={runSolution}>{running ? "Checking..." : "Run backend check"}</button><button className="sp-btn-secondary" type="submit">{reviewing ? "Reviewing..." : "Review solution"}</button></div>{runResult && <div className={`sp-answer-feedback ${runResult.type}`}><span className="material-symbols-outlined">{runResult.type === 'success' ? 'check_circle' : 'error'}</span><div><strong>{runResult.text}</strong>{runResult.results?.map(test => <div key={test.id} className="sp-run-result"><span>{test.passed ? '✓' : '✕'} Test {test.id}: {test.status}</span>{test.stderr && <small>{test.stderr}</small>}{test.compileOutput && <small>{test.compileOutput}</small>}{test.stdout && <small>Output: {test.stdout}</small>}</div>)}</div></div>}</form>}{showCode && solutionFeedback && <div className={`sp-answer-feedback ${solutionFeedback.type}`}><span className="material-symbols-outlined">{solutionFeedback.type === 'success' ? 'check_circle' : 'lightbulb'}</span>{solutionFeedback.text}</div>}</div></div>}
   </div>
 }
 
