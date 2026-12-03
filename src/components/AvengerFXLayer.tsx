@@ -554,9 +554,17 @@ export default function AvengerFXLayer() {
       }
     }
 
-    const onPointerDown = (e: PointerEvent) => {
-      const x = e.clientX
-      const y = e.clientY
+    const pointerDownRef = { x: 0, y: 0, t: 0, type: 'mouse', blocked: false }
+    const isInteractiveControl = (target: EventTarget | null) => {
+      if (!(target instanceof Element)) return false
+      return Boolean(
+        target.closest(
+          'button, a, input, textarea, select, label, header, nav, [role="button"], [role="menu"], [role="menuitem"], [role="dialog"]'
+        )
+      )
+    }
+
+    const triggerBurst = (x: number, y: number) => {
       const now = performance.now()
       const hero = themeRef.current
 
@@ -627,21 +635,47 @@ export default function AvengerFXLayer() {
         })
       }
 
-      if (burstsRef.current.length > 16) {
-        burstsRef.current = burstsRef.current.slice(-16)
+      if (burstsRef.current.length > 14) {
+        burstsRef.current = burstsRef.current.slice(-14)
       }
       startLoop()
     }
 
+    const onPointerDown = (e: PointerEvent) => {
+      const blocked = isInteractiveControl(e.target)
+      pointerDownRef.x = e.clientX
+      pointerDownRef.y = e.clientY
+      pointerDownRef.t = performance.now()
+      pointerDownRef.type = e.pointerType
+      pointerDownRef.blocked = blocked
+
+      // Desktop mouse: crisp immediate feedback on page area (skip nav/buttons)
+      if (e.pointerType === 'mouse' && !blocked) {
+        triggerBurst(e.clientX, e.clientY)
+      }
+    }
+
+    const onPointerUp = (e: PointerEvent) => {
+      // Touch/pen: ONLY fire on genuine short taps on page content — NEVER on scrolling or tapping UI/nav buttons
+      if (e.pointerType === 'mouse' || pointerDownRef.blocked) return
+      const dx = Math.abs(e.clientX - pointerDownRef.x)
+      const dy = Math.abs(e.clientY - pointerDownRef.y)
+      const dt = performance.now() - pointerDownRef.t
+      if (dx < 10 && dy < 10 && dt < 320 && !isInteractiveControl(e.target)) {
+        triggerBurst(e.clientX, e.clientY)
+      }
+    }
+
+    const hasFinePointer = window.matchMedia('(pointer: fine)').matches
+
     const onPointerMove = (e: PointerEvent) => {
-      if (e.pointerType !== 'mouse') {
+      if (!hasFinePointer || e.pointerType !== 'mouse') {
         pointerRef.current.active = false
         if (reticleRef.current) reticleRef.current.style.opacity = '0'
         return
       }
       pointerRef.current = { x: e.clientX, y: e.clientY, active: true }
       if (reticleRef.current) {
-        // Offset non-crosshair hero companions slightly so they never block text/buttons
         const offset = themeRef.current === 'spiderman' || themeRef.current === 'ironman' ? 0 : 18
         reticleRef.current.style.opacity = themeRef.current === 'captain' ? '0' : '0.92'
         reticleRef.current.style.transform = `translate3d(${e.clientX + offset}px, ${e.clientY + offset}px, 0)`
@@ -657,12 +691,14 @@ export default function AvengerFXLayer() {
     }
 
     window.addEventListener('pointerdown', onPointerDown, { passive: true })
+    window.addEventListener('pointerup', onPointerUp, { passive: true })
     window.addEventListener('pointermove', onPointerMove, { passive: true })
     document.addEventListener('mouseleave', onPointerLeave)
 
     return () => {
       window.removeEventListener('resize', resize)
       window.removeEventListener('pointerdown', onPointerDown)
+      window.removeEventListener('pointerup', onPointerUp)
       window.removeEventListener('pointermove', onPointerMove)
       document.removeEventListener('mouseleave', onPointerLeave)
       if (rafRef.current) {

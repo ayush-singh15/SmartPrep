@@ -82,7 +82,7 @@ app.use(globalLimiter)
 // Stricter rate limiting for auth endpoints
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 5, // 5 attempts per window
+  max: 30, // 30 attempts per window (friendly for shared college Wi-Fi / demo switching)
   message: { success: false, error: 'RATE_LIMITED', message: 'Too many login attempts, please try again later' },
   standardHeaders: true,
   legacyHeaders: false,

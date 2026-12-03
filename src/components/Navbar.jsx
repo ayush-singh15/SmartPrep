@@ -7,7 +7,7 @@ import BrandLogo from './BrandLogo'
 import { sound } from '../utils/sound'
 
 export default function Navbar({ onOpenCommand } = {}) {
-  const { profile, progress, auth, logout } = useApp()
+  const { profile, progress, auth, logout, viewMode, setViewMode } = useApp()
   const navigate = useNavigate()
   const location = useLocation()
   const [menuOpen, setMenuOpen] = useState(false)
@@ -44,16 +44,18 @@ export default function Navbar({ onOpenCommand } = {}) {
   return (
     <header className="fixed top-0 inset-x-0 h-16 z-50 bg-[var(--surface)]/80 backdrop-blur-xl border-b border-[var(--border)] px-3 sm:px-6 shadow-[0_8px_30px_-18px_var(--primary-glow)]">
       <div className="h-full max-w-7xl mx-auto flex items-center justify-between gap-4">
-        {/* Brand */}
-        <div
+        {/* Brand — taps return cleanly to Landing Page */}
+        <button
+          type="button"
           onClick={() => {
             sound.playPop()
-            navigate('/dashboard')
+            navigate('/')
           }}
-          className="flex items-center cursor-pointer shrink-0"
+          title="Go to SmartPrep Landing Page"
+          className="flex items-center cursor-pointer shrink-0 text-left"
         >
-          <BrandLogo size={34} subtitle={pageTitle} />
-        </div>
+          <BrandLogo size={32} subtitle={pageTitle} compact />
+        </button>
 
         {/* Right Controls */}
         <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
@@ -110,9 +112,39 @@ export default function Navbar({ onOpenCommand } = {}) {
                     {auth?.username ? `@${auth.username}` : (auth?.email || 'Student')}
                   </div>
                 </div>
+                <MenuItem id="menu-landing" icon="public" label="Landing Page" onClick={() => { setMenuOpen(false); navigate('/') }} />
                 <MenuItem id="menu-profile" icon="person" label="Profile & Settings" onClick={() => { setMenuOpen(false); navigate('/profile') }} />
                 <MenuItem id="menu-goals" icon="explore" label="Career goals" onClick={() => { setMenuOpen(false); navigate('/goals') }} />
                 <MenuItem id="menu-how" icon="help_outline" label="How it works" onClick={() => { setMenuOpen(false); navigate('/how-it-works') }} />
+                <div className="px-4 py-2.5 border-y border-[var(--border)] bg-[var(--surface-mid)]/60">
+                  <div className="mono text-[10px] font-bold uppercase tracking-wider text-[var(--on-surface-dim)] mb-1.5">
+                    Display Mode
+                  </div>
+                  <div className="grid grid-cols-3 gap-1">
+                    {[
+                      { id: 'auto', label: 'Auto', icon: 'devices' },
+                      { id: 'mobile', label: 'Phone', icon: 'smartphone' },
+                      { id: 'desktop', label: 'Desktop', icon: 'desktop_windows' },
+                    ].map(m => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => {
+                          sound.playPop()
+                          setViewMode(m.id)
+                        }}
+                        className={`flex items-center justify-center gap-1 py-1.5 px-1.5 rounded-lg text-[11px] font-semibold border transition-all ${
+                          viewMode === m.id
+                            ? 'border-[var(--border-bright)] bg-[var(--primary-bg)] text-[var(--primary)]'
+                            : 'border-[var(--border)] bg-[var(--surface-low)] text-[var(--on-surface-dim)]'
+                        }`}
+                      >
+                        <span className="material-symbols-outlined text-[14px]">{m.icon}</span>
+                        <span>{m.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
                 <MenuItem id="menu-switch" icon="switch_account" label="Switch account" onClick={handleSignOut} />
                 <MenuItem id="menu-signout" icon="logout" label="Sign out" danger onClick={handleSignOut} />
               </div>

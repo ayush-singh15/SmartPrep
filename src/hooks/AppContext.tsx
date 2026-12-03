@@ -72,13 +72,15 @@ interface AppContextValue {
   // Weak Areas
   weakAreas: WeakArea[]
 
-  // Theme
+  // Theme & Viewport Mode
   theme: 'light' | 'dark'
   toggleTheme: () => void
   heroTheme: HeroThemeId
   setHeroTheme: (id: HeroThemeId) => void
   fxEnabled: boolean
   toggleFx: () => void
+  viewMode: 'auto' | 'mobile' | 'desktop'
+  setViewMode: (mode: 'auto' | 'mobile' | 'desktop') => void
 
   // Backend Status
   backendStatus: 'online' | 'offline' | 'checking'
@@ -198,6 +200,10 @@ export function AppProvider({ children }: AppProviderProps) {
     return isHeroThemeId(saved) ? saved : DEFAULT_HERO_THEME
   })
   const [fxEnabled, setFxEnabled] = useState<boolean>(() => getItem<boolean>('smartprep_fx_enabled' as any, true))
+  const [viewMode, setViewModeState] = useState<'auto' | 'mobile' | 'desktop'>(() => {
+    const saved = getItem<string>('smartprep_view_mode' as any, 'auto')
+    return saved === 'mobile' || saved === 'desktop' ? saved : 'auto'
+  })
   const [backendStatus, setBackendStatus] = useState<'online' | 'offline' | 'checking'>('checking')
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -240,6 +246,15 @@ export function AppProvider({ children }: AppProviderProps) {
       setItem('smartprep_fx_enabled' as any, next)
       return next
     })
+  }, [])
+
+  useEffect(() => {
+    document.documentElement.dataset.viewMode = viewMode
+  }, [viewMode])
+
+  const setViewMode = useCallback((mode: 'auto' | 'mobile' | 'desktop') => {
+    setViewModeState(mode)
+    setItem('smartprep_view_mode' as any, mode)
   }, [])
 
   // Initialize: load goals and sync with backend
@@ -892,6 +907,8 @@ export function AppProvider({ children }: AppProviderProps) {
       setHeroTheme,
       fxEnabled,
       toggleFx,
+      viewMode,
+      setViewMode,
 
       // Backend
       backendStatus,
