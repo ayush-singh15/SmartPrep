@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { useApp } from '../hooks/AppContext'
 import ThemeToggle from './ThemeToggle'
+import BrandLogo from './BrandLogo'
 import { sound } from '../utils/sound'
 
-export default function Navbar() {
+export default function Navbar({ onOpenCommand } = {}) {
   const { profile, progress, auth, logout } = useApp()
   const navigate = useNavigate()
   const location = useLocation()
@@ -48,23 +49,29 @@ export default function Navbar() {
             sound.playPop()
             navigate('/dashboard')
           }}
-          className="flex items-center gap-3 cursor-pointer shrink-0 select-none group"
+          className="flex items-center cursor-pointer shrink-0"
         >
-          <div className="w-8 h-8 rounded-lg bg-[var(--primary)] flex items-center justify-center text-white shadow-sm group-hover:scale-105 transition-transform">
-            <span className="material-symbols-outlined text-[19px]">terminal</span>
-          </div>
-          <div className="flex flex-col min-w-0">
-            <div className="mono text-sm font-bold text-[var(--primary)] leading-tight tracking-tight">
-              SmartPrep
-            </div>
-            <div className="text-[11px] text-[var(--on-surface-dim)] leading-none truncate font-medium">
-              {pageTitle}
-            </div>
-          </div>
+          <BrandLogo size={34} subtitle={pageTitle} />
         </div>
 
         {/* Right Controls */}
-        <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+          {/* Quick Command Palette Trigger */}
+          {onOpenCommand && (
+            <button
+              type="button"
+              onClick={() => {
+                sound.playPop()
+                onOpenCommand()
+              }}
+              className="sp-cmdk-trigger hidden md:inline-flex"
+              aria-label="Open quick command palette"
+            >
+              <span className="material-symbols-outlined text-[16px]">search</span>
+              <span>Quick jump</span>
+              <kbd className="sp-cmdk-kbd">Ctrl K</kbd>
+            </button>
+          )}
           {/* Active Goal Pill (hidden on very small mobile) */}
           <div className="hidden sm:flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--surface-mid)] border border-[var(--border)] text-xs shadow-inner">
             <span className="w-2 h-2 rounded-full bg-[var(--primary)] animate-pulse" />

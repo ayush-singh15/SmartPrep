@@ -1,4 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
-  <rect width="32" height="32" rx="6" fill="#0d9488"/>
-  <path d="M8 12h16M8 16h12M8 20h8" stroke="white" stroke-width="2.5" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect width="64" height="64" rx="14" fill="#0B1117"/>
+  <defs>
+    <linearGradient id="sp-em-cy" x1="12" y1="50" x2="48" y2="16" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#10B981"/>
+      <stop offset="55%" stop-color="#06B6D4"/>
+      <stop offset="100%" stop-color="#22D3EE"/>
+    </linearGradient>
+  </defs>
+  <!-- Left rising chevron path -->
+  <path d="M14 49L26 37L19 30L27 22" stroke="#10B981" stroke-width="5" stroke-linecap="square" stroke-linejoin="miter"/>
+  <!-- Center main progression arrow -->
+  <path d="M25 46L34 37L29 32L43 18" stroke="url(#sp-em-cy)" stroke-width="5" stroke-linecap="square" stroke-linejoin="miter"/>
+  <path d="M35 18H43V26" stroke="#06B6D4" stroke-width="5" stroke-linecap="square" stroke-linejoin="miter"/>
+  <!-- Right support chevron -->
+  <path d="M31 49L43 37L38 32" stroke="#10B981" stroke-width="5" stroke-linecap="square" stroke-linejoin="miter" opacity="0.9"/>
+  <!-- Warm amber milestone node -->
+  <circle cx="49" cy="14" r="5" fill="#F59E0B"/>
 </svg>

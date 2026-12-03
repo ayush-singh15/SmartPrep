@@ -1,5 +1,6 @@
 import { useNavigate } from 'react-router-dom'
 import { useApp } from '../hooks/AppContext'
+import BrandLogo from '../components/BrandLogo'
 
 const PILLARS = [
   { icon: 'route', title: 'Know what to learn', desc: 'A clear path from your current level to the role you want.' },
@@ -30,8 +31,8 @@ export default function Landing() {
           <div className="sp-home-note"><span className="material-symbols-outlined">check_circle</span> Your workspace is ready, {firstName} · {progress?.overallPercent || 0}% complete</div>
         </div>
 
-        <div className="sp-home-preview" aria-label="SmartPrep workspace preview">
-          <div className="sp-preview-top"><span className="sp-preview-brand"><span className="sp-preview-mark">S</span> SmartPrep</span><span className="sp-preview-status"><i /> on track</span></div>
+        <div className="sp-home-preview sp-reveal sp-stagger-2" aria-label="SmartPrep workspace preview">
+          <div className="sp-preview-top"><BrandLogo size={24} compact /><span className="sp-preview-status"><i /> on track</span></div>
           <div className="sp-preview-label">THIS WEEK</div>
           <div className="sp-preview-heading">Build your backend foundation</div>
           <div className="sp-preview-progress"><div><span>Weekly progress</span><strong>62%</strong></div><div className="progress-track"><div className="progress-fill" style={{ width: '62%' }} /></div></div>
