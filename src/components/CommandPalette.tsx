@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useApp } from '../hooks/AppContext'
+import { HERO_THEMES } from '../data/heroThemes'
 import { sound } from '../utils/sound'
 
 interface CommandPaletteProps {
@@ -19,7 +20,7 @@ interface CommandItem {
 
 export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
   const navigate = useNavigate()
-  const { toggleTheme, theme, logout } = useApp()
+  const { toggleTheme, theme, setHeroTheme, fxEnabled, toggleFx, logout } = useApp()
   const [query, setQuery] = useState('')
   const [activeIndex, setActiveIndex] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -43,6 +44,22 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
         run: () => toggleTheme(),
       },
       {
+        id: 'act-fx',
+        label: fxEnabled ? 'Disable Interactive Hero FX' : 'Enable Interactive Hero FX',
+        hint: 'Toggle web-shooting cursor & click effects',
+        icon: 'auto_fix_high',
+        group: 'Actions',
+        run: () => toggleFx(),
+      },
+      ...HERO_THEMES.map(h => ({
+        id: `theme-${h.id}`,
+        label: `Theme: ${h.name} (${h.realm})`,
+        hint: h.fxLabel,
+        icon: h.icon,
+        group: 'Actions' as const,
+        run: () => setHeroTheme(h.id),
+      })),
+      {
         id: 'act-signout',
         label: 'Sign Out',
         hint: 'Switch student account',
@@ -54,7 +71,7 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
         },
       },
     ],
-    [navigate, theme, toggleTheme, logout]
+    [navigate, theme, toggleTheme, setHeroTheme, fxEnabled, toggleFx, logout]
   )
 
   const filtered = useMemo(() => {

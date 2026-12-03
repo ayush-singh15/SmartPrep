@@ -315,12 +315,21 @@ router.post('/review', validateBody(reviewSolutionSchema), asyncHandler(async (r
       data: { status: 'DONE', solvedAt: new Date() },
     })
 
-    // Update gamification
+    // Update gamification consistently with the /practice/solve endpoint.
     const gamification = await prisma.gamification.findUnique({ where: { userId: req.userId } })
     if (gamification) {
-      // ... (same badge logic as /solve endpoint)
+      const today = new Date()
+      today.setHours(0, 0, 0, 0)
+      const yesterday = new Date(today)
+      yesterday.setDate(today.getDate() - 1)
+      const lastSolved = gamification.lastSolvedDate ? new Date(gamification.lastSolvedDate) : null
+      if (lastSolved) lastSolved.setHours(0, 0, 0, 0)
+      const newStreak = !lastSolved ? 1 : lastSolved.getTime() === yesterday.getTime() ? gamification.streak + 1 : lastSolved.getTime() === today.getTime() ? gamification.streak : 1
+      const solvedCount = gamification.solvedCount + 1
+      const badgeRules = [{ id: 'first-solve', condition: solvedCount >= 1 }, { id: 'ten-solves', condition: solvedCount >= 10 }, { id: 'fifty-solves', condition: solvedCount >= 50 }, { id: 'seven-day-streak', condition: newStreak >= 7 }, { id: 'thirty-day-streak', condition: newStreak >= 30 }]
+      const newBadges = badgeRules.filter(badge => badge.condition && !gamification.badges.includes(badge.id)).map(badge => badge.id)
+      await prisma.gamification.update({ where: { userId: req.userId }, data: { xp: gamification.xp + 40, solvedCount, lastSolvedDate: new Date(), streak: newStreak, bestStreak: Math.max(gamification.bestStreak, newStreak), badges: [...gamification.badges, ...newBadges] } })
     }
-
     await prisma.activity.create({
       data: {
         userId: req.userId,

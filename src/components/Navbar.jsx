@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { useApp } from '../hooks/AppContext'
 import ThemeToggle from './ThemeToggle'
+import HeroThemePicker from './HeroThemePicker'
 import BrandLogo from './BrandLogo'
 import { sound } from '../utils/sound'
 
@@ -83,6 +84,7 @@ export default function Navbar({ onOpenCommand } = {}) {
             </span>
           </div>
 
+          <HeroThemePicker />
           <ThemeToggle />
 
           {/* Profile Avatar + account menu */}

@@ -95,30 +95,68 @@ class AuthService {
   // LOGIN
   // ============================================
 
-  async login(credentials: { identifier: string; password: string; remember?: boolean }): Promise<AuthSession> {
-    const response = await api.login(credentials)
-
-    if (!response.success || !response.data) {
-      throw new Error(response.message || response.error || 'Login failed')
-    }
-
-    const { user, accessToken } = response.data
-
+  private createDevOfflineSession(account: { id: string; name: string; username: string; email: string }): AuthSession {
     this.session = {
-      userId: user.id,
-      name: user.name,
-      username: user.username,
-      email: user.email,
-      token: accessToken,
-      remember: credentials.remember ?? true,
+      userId: account.id,
+      name: account.name,
+      username: account.username,
+      email: account.email,
+      token: 'dev-offline-preview-token',
+      remember: true,
       loggedInAt: new Date().toISOString(),
     }
-
-    this.user = user
+    this.user = {
+      id: account.id,
+      name: account.name,
+      username: account.username,
+      email: account.email,
+      role: 'STUDENT',
+      emailVerified: true,
+      createdAt: new Date().toISOString(),
+    }
     this.persist()
     this.notify()
-
     return this.session
+  }
+
+  async login(credentials: { identifier: string; password: string; remember?: boolean }): Promise<AuthSession> {
+    try {
+      const response = await api.login(credentials)
+
+      if (!response.success || !response.data) {
+        throw new Error(response.message || response.error || 'Login failed')
+      }
+
+      const { user, accessToken } = response.data
+
+      this.session = {
+        userId: user.id,
+        name: user.name,
+        username: user.username,
+        email: user.email,
+        token: accessToken,
+        remember: credentials.remember ?? true,
+        loggedInAt: new Date().toISOString(),
+      }
+
+      this.user = user
+      this.persist()
+      this.notify()
+
+      return this.session
+    } catch (err) {
+      if (import.meta.env.DEV) {
+        const idLower = credentials.identifier.trim().toLowerCase()
+        const match = DEMO_ACCOUNTS.find(
+          (a) => a.username === idLower || a.email === idLower || a.id === idLower
+        )
+        if (match && credentials.password === DEMO_PASSWORD) {
+          console.warn('Local DB unreachable in dev; signing into offline preview session:', err)
+          return this.createDevOfflineSession(match)
+        }
+      }
+      throw err
+    }
   }
 
   // ============================================

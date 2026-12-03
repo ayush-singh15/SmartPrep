@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react'
 import { useApp } from '../hooks/AppContext'
+import { api } from '../services/api'
 import { getAIResponse } from '../utils/aiEngine'
 
 const QUICK_PROMPTS = [
@@ -41,17 +42,22 @@ export default function AIChat() {
 
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }) }, [messages])
 
-  function sendMessage(text) {
+  async function sendMessage(text) {
     if (!text.trim()) return
     const userMsg = { id: Date.now(), role: 'user', text, time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }
     setMessages(m => [...m, userMsg])
     setInput('')
     setTyping(true)
-    setTimeout(() => {
-      const reply = getAIResponse(text, progress, profile, practice, attempts)
+    try {
+      const response = await api.queryAI(text)
+      const reply = response.data?.reply || getAIResponse(text, progress || {}, profile || {}, practice || [], attempts || [])
       setMessages(m => [...m, { id: Date.now() + 1, role: 'assistant', text: reply, time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }])
+    } catch {
+      const reply = getAIResponse(text, progress || {}, profile || {}, practice || [], attempts || [])
+      setMessages(m => [...m, { id: Date.now() + 1, role: 'assistant', text: reply, time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }])
+    } finally {
       setTyping(false)
-    }, 800 + Math.random() * 600)
+    }
   }
 
   return (

@@ -1,19 +1,29 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <rect width="64" height="64" rx="14" fill="#0B1117"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
   <defs>
-    <linearGradient id="sp-em-cy" x1="12" y1="50" x2="48" y2="16" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#10B981"/>
-      <stop offset="55%" stop-color="#06B6D4"/>
-      <stop offset="100%" stop-color="#22D3EE"/>
+    <radialGradient id="tm-bg" cx="50%" cy="50%" r="62%">
+      <stop offset="0%" stop-color="#192820" />
+      <stop offset="60%" stop-color="#0D1411" />
+      <stop offset="100%" stop-color="#070A09" />
+    </radialGradient>
+    <linearGradient id="tm-gold" x1="28" y1="16" x2="100" y2="112" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FEF08A" />
+      <stop offset="50%" stop-color="#EAB308" />
+      <stop offset="100%" stop-color="#B45309" />
+    </linearGradient>
+    <linearGradient id="tm-sand" x1="64" y1="30" x2="64" y2="98" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#EF4444" />
+      <stop offset="50%" stop-color="#FACC15" />
+      <stop offset="100%" stop-color="#22C55E" />
     </linearGradient>
   </defs>
-  <!-- Left rising chevron path -->
-  <path d="M14 49L26 37L19 30L27 22" stroke="#10B981" stroke-width="5" stroke-linecap="square" stroke-linejoin="miter"/>
-  <!-- Center main progression arrow -->
-  <path d="M25 46L34 37L29 32L43 18" stroke="url(#sp-em-cy)" stroke-width="5" stroke-linecap="square" stroke-linejoin="miter"/>
-  <path d="M35 18H43V26" stroke="#06B6D4" stroke-width="5" stroke-linecap="square" stroke-linejoin="miter"/>
-  <!-- Right support chevron -->
-  <path d="M31 49L43 37L38 32" stroke="#10B981" stroke-width="5" stroke-linecap="square" stroke-linejoin="miter" opacity="0.9"/>
-  <!-- Warm amber milestone node -->
-  <circle cx="49" cy="14" r="5" fill="#F59E0B"/>
+  <rect width="128" height="128" rx="28" fill="url(#tm-bg)" />
+  <circle cx="64" cy="64" r="50" stroke="#22C55E" stroke-opacity="0.22" stroke-width="2.5" />
+  <path d="M64 14 A50 50 0 1 1 20.7 39" stroke="url(#tm-sand)" stroke-width="3.5" stroke-linecap="round" />
+  <rect x="38" y="24" width="52" height="6" rx="3" fill="url(#tm-gold)" />
+  <rect x="38" y="98" width="52" height="6" rx="3" fill="url(#tm-gold)" />
+  <path d="M44 30 H84 C84 48, 70 57, 67 64 C70 71, 84 80, 84 98 H44 C44 80, 58 71, 61 64 C58 57, 44 48, 44 30 Z" fill="#0B1310" stroke="url(#tm-gold)" stroke-width="3" stroke-linejoin="round" />
+  <path d="M51 39 H77 C75 49, 68 54, 64 59 C60 54, 53 49, 51 39 Z" fill="#EF4444" fill-opacity="0.9" />
+  <line x1="64" y1="59" x2="64" y2="85" stroke="#FEF08A" stroke-width="2.4" stroke-dasharray="3 2.5" stroke-linecap="round" />
+  <path d="M49 94 C53 84, 59 80, 64 78 C69 80, 75 84, 79 94 Z" fill="#22C55E" />
+  <circle cx="64" cy="64" r="3" fill="#FEF08A" />
 </svg>

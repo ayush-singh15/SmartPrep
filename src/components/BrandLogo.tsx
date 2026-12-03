@@ -1,3 +1,5 @@
+import { useId } from 'react'
+
 interface BrandLogoProps {
   size?: number
   showWordmark?: boolean
@@ -13,58 +15,63 @@ export default function BrandLogo({
   compact = false,
   className = '',
 }: BrandLogoProps) {
+  const uid = useId().replace(/:/g, '')
+  const bgId = `sp-tm-bg-${uid}`
+  const goldId = `sp-tm-gold-${uid}`
+  const sandId = `sp-tm-sand-${uid}`
+
   return (
     <div className={`inline-flex items-center gap-2.5 select-none group ${className}`}>
       <div
-        className="relative shrink-0 rounded-xl overflow-hidden shadow-[0_6px_18px_-6px_rgba(16,185,129,0.45)] ring-1 ring-white/10 transition-transform duration-200 group-hover:scale-[1.04]"
+        className="relative shrink-0 rounded-xl overflow-hidden shadow-[0_6px_18px_-6px_var(--primary-glow)] ring-1 ring-white/15 transition-transform duration-200 group-hover:scale-[1.04]"
         style={{ width: size, height: size }}
       >
         <svg
           xmlns="http://www.w3.org/2000/svg"
-          viewBox="0 0 64 64"
+          viewBox="0 0 128 128"
           fill="none"
           width={size}
           height={size}
           aria-hidden="true"
         >
-          <rect width="64" height="64" rx="14" fill="#0B1117" />
           <defs>
-            <linearGradient id="sp-brand-grad" x1="12" y1="50" x2="48" y2="16" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stopColor="#10B981" />
-              <stop offset="55%" stopColor="#06B6D4" />
-              <stop offset="100%" stopColor="#22D3EE" />
+            <radialGradient id={bgId} cx="50%" cy="50%" r="62%">
+              <stop offset="0%" stopColor="#192820" />
+              <stop offset="60%" stopColor="#0D1411" />
+              <stop offset="100%" stopColor="#070A09" />
+            </radialGradient>
+            <linearGradient id={goldId} x1="28" y1="16" x2="100" y2="112" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#FEF08A" />
+              <stop offset="50%" stopColor="#EAB308" />
+              <stop offset="100%" stopColor="#B45309" />
+            </linearGradient>
+            <linearGradient id={sandId} x1="64" y1="30" x2="64" y2="98" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#EF4444" />
+              <stop offset="50%" stopColor="#FACC15" />
+              <stop offset="100%" stopColor="#22C55E" />
             </linearGradient>
           </defs>
+          <rect width="128" height="128" rx="28" fill={`url(#${bgId})`} />
+          {/* Multiverse countdown outer arc */}
+          <circle cx="64" cy="64" r="50" stroke="#22C55E" strokeOpacity="0.22" strokeWidth="2.5" />
+          <path d="M64 14 A50 50 0 1 1 20.7 39" stroke={`url(#${sandId})`} strokeWidth="3.5" strokeLinecap="round" />
+
+          {/* Architectural Golden Hourglass Frame */}
+          <rect x="38" y="24" width="52" height="6" rx="3" fill={`url(#${goldId})`} />
+          <rect x="38" y="98" width="52" height="6" rx="3" fill={`url(#${goldId})`} />
           <path
-            d="M14 49L26 37L19 30L27 22"
-            stroke="#10B981"
-            strokeWidth="5"
-            strokeLinecap="square"
-            strokeLinejoin="miter"
+            d="M44 30 H84 C84 48, 70 57, 67 64 C70 71, 84 80, 84 98 H44 C44 80, 58 71, 61 64 C58 57, 44 48, 44 30 Z"
+            fill="#0B1310"
+            stroke={`url(#${goldId})`}
+            strokeWidth="3"
+            strokeLinejoin="round"
           />
-          <path
-            d="M25 46L34 37L29 32L43 18"
-            stroke="url(#sp-brand-grad)"
-            strokeWidth="5"
-            strokeLinecap="square"
-            strokeLinejoin="miter"
-          />
-          <path
-            d="M35 18H43V26"
-            stroke="#06B6D4"
-            strokeWidth="5"
-            strokeLinecap="square"
-            strokeLinejoin="miter"
-          />
-          <path
-            d="M31 49L43 37L38 32"
-            stroke="#10B981"
-            strokeWidth="5"
-            strokeLinecap="square"
-            strokeLinejoin="miter"
-            opacity="0.9"
-          />
-          <circle cx="49" cy="14" r="5" fill="#F59E0B" className="sp-logo-node" />
+
+          {/* Top running-out crimson sand -> falling golden stream -> bottom emerald mastery */}
+          <path d="M51 39 H77 C75 49, 68 54, 64 59 C60 54, 53 49, 51 39 Z" fill="#EF4444" fillOpacity="0.9" />
+          <line x1="64" y1="59" x2="64" y2="85" stroke="#FEF08A" strokeWidth="2.4" strokeDasharray="3 2.5" strokeLinecap="round" />
+          <path d="M49 94 C53 84, 59 80, 64 78 C69 80, 75 84, 79 94 Z" fill="#22C55E" />
+          <circle cx="64" cy="64" r="3" fill="#FEF08A" className="sp-logo-node" />
         </svg>
       </div>
 

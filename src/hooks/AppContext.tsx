@@ -7,6 +7,7 @@ import { authService, AuthSession } from '../services/auth'
 import { getItem, setItem, STORAGE_KEYS } from '../utils/storage'
 import { sound } from '../utils/sound'
 import { triggerConfetti } from '../utils/confetti'
+import { DEFAULT_HERO_THEME, HeroThemeId, isHeroThemeId } from '../data/heroThemes'
 
 // ============================================
 // TYPES
@@ -74,6 +75,10 @@ interface AppContextValue {
   // Theme
   theme: 'light' | 'dark'
   toggleTheme: () => void
+  heroTheme: HeroThemeId
+  setHeroTheme: (id: HeroThemeId) => void
+  fxEnabled: boolean
+  toggleFx: () => void
 
   // Backend Status
   backendStatus: 'online' | 'offline' | 'checking'
@@ -188,6 +193,11 @@ export function AppProvider({ children }: AppProviderProps) {
   const [gamification, setGamification] = useState<Gamification | null>(() => getItem(STORAGE_KEYS.GAMIFICATION, DEFAULT_GAMIFICATION))
   const [weakAreas, setWeakAreas] = useState<WeakArea[]>([])
   const [theme, setTheme] = useState<'light' | 'dark'>(() => getItem(STORAGE_KEYS.THEME, 'dark'))
+  const [heroTheme, setHeroThemeState] = useState<HeroThemeId>(() => {
+    const saved = getItem<string>('smartprep_hero_theme' as any, DEFAULT_HERO_THEME)
+    return isHeroThemeId(saved) ? saved : DEFAULT_HERO_THEME
+  })
+  const [fxEnabled, setFxEnabled] = useState<boolean>(() => getItem<boolean>('smartprep_fx_enabled' as any, true))
   const [backendStatus, setBackendStatus] = useState<'online' | 'offline' | 'checking'>('checking')
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -213,6 +223,24 @@ export function AppProvider({ children }: AppProviderProps) {
       html.classList.remove('light')
     }
   }, [theme])
+
+  // Hero theme & interactive FX effect
+  useEffect(() => {
+    document.documentElement.dataset.hero = heroTheme
+  }, [heroTheme])
+
+  const setHeroTheme = useCallback((id: HeroThemeId) => {
+    setHeroThemeState(id)
+    setItem('smartprep_hero_theme' as any, id)
+  }, [])
+
+  const toggleFx = useCallback(() => {
+    setFxEnabled((prev) => {
+      const next = !prev
+      setItem('smartprep_fx_enabled' as any, next)
+      return next
+    })
+  }, [])
 
   // Initialize: load goals and sync with backend
   useEffect(() => {
@@ -860,6 +888,10 @@ export function AppProvider({ children }: AppProviderProps) {
       // Theme
       theme,
       toggleTheme,
+      heroTheme,
+      setHeroTheme,
+      fxEnabled,
+      toggleFx,
 
       // Backend
       backendStatus,

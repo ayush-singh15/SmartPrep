@@ -16,11 +16,11 @@ export default function Roadmap() {
   const completedCount = (progress?.completedStages || []).length
 
   return (
-    <div className="w-full flex flex-col gap-4">
+    <div className="w-full flex flex-col gap-4 sp-roadmap-page">
       {showSession && <StudySession onClose={() => setShowSession(false)} />}
 
       {/* Header */}
-      <div style={{
+      <div className="sp-roadmap-hero sp-reveal" style={{
         backgroundColor: 'var(--surface-low)', border: '1px solid var(--border)',
         borderRadius: 10, padding: 14,
       }}>
@@ -49,9 +49,11 @@ export default function Roadmap() {
       </div>
 
       {/* Stages */}
-      <div style={{ display: 'flex', flexDirection: 'column' }}>
+      <div className="sp-roadmap-stages" style={{ display: 'flex', flexDirection: 'column' }}>
         {roadmap.map((stage, i) => (
-          <RoadmapStage key={stage.id} stage={stage} isLast={i === roadmap.length - 1} />
+          <div className="sp-reveal" style={{ '--sp-delay': `${Math.min(i, 8) * 55}ms` }} key={stage.id}>
+            <RoadmapStage stage={stage} isLast={i === roadmap.length - 1} />
+          </div>
         ))}
       </div>
     </div>

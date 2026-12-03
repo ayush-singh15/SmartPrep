@@ -7,6 +7,7 @@ import DiagnosticQuiz from '../components/DiagnosticQuiz'
 import BrandLogo from '../components/BrandLogo'
 import ConsistencyHeatmap from '../components/ConsistencyHeatmap'
 import { BACKEND_ROADMAP, OTHER_ROADMAPS, WEAK_AREAS, GOALS } from '../data/mockData'
+import { HERO_THEMES } from '../data/heroThemes'
 import { sound } from '../utils/sound'
 
 function getGreeting() {
@@ -17,10 +18,13 @@ function getGreeting() {
 }
 
 export default function Dashboard() {
-  const { profile, progress, activity, practice, attempts, sessions, gamification, weakAreas: persistedWeakAreas } = useApp()
+  const { profile, progress, activity, practice, attempts, sessions, gamification, weakAreas: persistedWeakAreas, heroTheme } = useApp()
   const navigate = useNavigate()
   const [showSession, setShowSession] = useState(false)
   const [showQuiz, setShowQuiz] = useState(false)
+  const [quoteIndex, setQuoteIndex] = useState(0)
+  const activeHero = HERO_THEMES.find(h => h.id === heroTheme) || HERO_THEMES[0]
+  const activeQuote = activeHero.quotes[quoteIndex % activeHero.quotes.length]
 
   const goalId = progress?.goalId || 'backend-developer'
   const roadmap = goalId === 'backend-developer' ? BACKEND_ROADMAP : (OTHER_ROADMAPS[goalId] || [])
@@ -109,6 +113,37 @@ export default function Dashboard() {
               Plan: on track
             </span>
           </div>
+        </div>
+
+        {/* Hero Motivation Dialogue Strip */}
+        <div className="mt-3.5 flex items-center justify-between gap-3 rounded-xl border border-[var(--border-bright)] bg-[var(--primary-bg)] px-3.5 py-2.5">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span
+              className="w-7 h-7 rounded-lg shrink-0 flex items-center justify-center text-white shadow-sm"
+              style={{ background: `linear-gradient(135deg, ${activeHero.primary}, ${activeHero.accent})` }}
+            >
+              <span className="material-symbols-outlined text-[16px]">{activeHero.icon}</span>
+            </span>
+            <div className="min-w-0">
+              <div className="mono text-[10px] font-bold uppercase tracking-wider text-[var(--primary)]">
+                {activeHero.name} · {activeHero.realm}
+              </div>
+              <p className="text-xs sm:text-[13px] text-[var(--on-surface)] font-medium leading-snug">
+                “{activeQuote}”
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              sound.playPop()
+              setQuoteIndex(i => (i + 1) % activeHero.quotes.length)
+            }}
+            title="Next motivational line"
+            className="shrink-0 w-7 h-7 rounded-lg border border-[var(--border)] bg-[var(--surface-low)] hover:border-[var(--border-bright)] flex items-center justify-center text-[var(--on-surface-dim)] hover:text-[var(--primary)] transition-colors"
+          >
+            <span className="material-symbols-outlined text-[16px]">refresh</span>
+          </button>
         </div>
       </div>
 
