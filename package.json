@@ -30,6 +30,8 @@
   "dependencies": {
     "@prisma/client": "^5.10.0",
     "@tailwindcss/vite": "^4.3.3",
+    "@upstash/ratelimit": "^2.2.4",
+    "@upstash/redis": "^1.41.1",
     "bcryptjs": "^2.4.3",
     "cookie-parser": "^1.4.6",
     "cors": "^2.8.5",

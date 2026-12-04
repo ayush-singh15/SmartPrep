@@ -8,6 +8,7 @@ import { prisma } from '../lib/prisma.js'
 import { runCodeSchema } from '../lib/validators.js'
 import { successResponse, createErrorResponse, ErrorCodes, HttpStatus } from '../lib/api-response.js'
 import { runJudge0 } from '../services/code-runner.js'
+import { checkDistributedLimit } from '../lib/distributed-rate-limit.js'
 
 const router = Router()
 const MAX_HISTORY_LIMIT = 50
@@ -49,6 +50,19 @@ router.post('/run', validateBody(runCodeSchema), asyncHandler(async (req: Reques
 
   const { language, code, testCases } = req.body
   const source = code.trim()
+
+  const distributedLimit = await checkDistributedLimit('code', req.userId, 20, '1 h')
+  if (!distributedLimit.success) {
+    res.status(HttpStatus.TOO_MANY_REQUESTS).json(
+      createErrorResponse(
+        ErrorCodes.RATE_LIMITED,
+        'Code execution limit reached. Try again later.',
+        HttpStatus.TOO_MANY_REQUESTS,
+        { retryAfter: Math.max(1, Math.ceil((distributedLimit.reset - Date.now()) / 1000)) }
+      )
+    )
+    return
+  }
 
   const now = Date.now()
   const bucket = executionBuckets.get(req.userId)
