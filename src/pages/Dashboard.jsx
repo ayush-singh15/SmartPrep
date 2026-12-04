@@ -18,7 +18,7 @@ function getGreeting() {
 }
 
 export default function Dashboard() {
-  const { profile, progress, activity, practice, attempts, sessions, gamification, weakAreas: persistedWeakAreas, heroTheme } = useApp()
+  const { profile, progress, activity, practice, attempts, sessions, gamification, weakAreas: persistedWeakAreas, heroTheme, isSmartphoneMode } = useApp()
   const navigate = useNavigate()
   const [showSession, setShowSession] = useState(false)
   const [showQuiz, setShowQuiz] = useState(false)
@@ -113,6 +113,34 @@ export default function Dashboard() {
             </span>
           </div>
         </div>
+
+        {/* Smartphone Edition Thumb Quick-Actions */}
+        {isSmartphoneMode && (
+          <div className="sp-mobile-2col grid grid-cols-2 gap-2.5 mt-3.5">
+            <button
+              type="button"
+              onClick={() => {
+                sound.playPop()
+                setShowSession(true)
+              }}
+              className="sp-btn-primary min-h-[44px] px-3 py-2.5 text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+            >
+              <span className="material-symbols-outlined text-[18px]">play_arrow</span>
+              <span>Start Focus</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                sound.playPop()
+                navigate('/assistant')
+              }}
+              className="sp-btn-secondary min-h-[44px] px-3 py-2.5 text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+            >
+              <span className="material-symbols-outlined text-[18px] text-[var(--primary)]">forum</span>
+              <span>Ask AI Mentor</span>
+            </button>
+          </div>
+        )}
 
         {/* Hero Motivation Dialogue Strip */}
         <div className="mt-3.5 flex items-center justify-between gap-3 rounded-xl border border-[var(--border-bright)] bg-[var(--primary-bg)] px-3.5 py-2.5">

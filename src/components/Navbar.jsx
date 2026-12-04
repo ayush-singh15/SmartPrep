@@ -8,7 +8,7 @@ import BrandLogo from './BrandLogo'
 import { sound } from '../utils/sound'
 
 export default function Navbar({ onOpenCommand } = {}) {
-  const { profile, progress, auth, logout, viewMode, setViewMode } = useApp()
+  const { profile, progress, auth, logout, viewMode, setViewMode, isSmartphoneMode } = useApp()
   const navigate = useNavigate()
   const location = useLocation()
   const [menuOpen, setMenuOpen] = useState(false)
@@ -80,15 +80,59 @@ export default function Navbar({ onOpenCommand } = {}) {
               <kbd className="sp-cmdk-kbd">Ctrl K</kbd>
             </button>
           )}
-          {/* Active Goal Pill (quiet chrome) */}
-          <div className="hidden sm:flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--surface-mid)] border border-[var(--border)] text-xs">
-            <span className="w-1.5 h-1.5 rounded-full bg-[var(--primary)]" />
-            <span className="text-[var(--on-surface)] font-medium truncate max-w-[140px]">
-              {goalLabel}
-            </span>
-            <span className="text-[var(--primary)] font-semibold font-mono">
-              {progress?.overallPercent || 0}%
-            </span>
+          {/* Active Goal Pill (quiet chrome — hidden in Smartphone Mode to keep header uncluttered) */}
+          {!isSmartphoneMode && (
+            <div className="hidden sm:flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--surface-mid)] border border-[var(--border)] text-xs">
+              <span className="w-1.5 h-1.5 rounded-full bg-[var(--primary)]" />
+              <span className="text-[var(--on-surface)] font-medium truncate max-w-[140px]">
+                {goalLabel}
+              </span>
+              <span className="text-[var(--primary)] font-semibold font-mono">
+                {progress?.overallPercent || 0}%
+              </span>
+            </div>
+          )}
+
+          {/* Dedicated Smartphone / Desktop Edition Quick Switcher */}
+          <div
+            role="group"
+            aria-label="Switch between Smartphone and Desktop editions"
+            className="inline-flex items-center p-0.5 rounded-full border border-[var(--border)] bg-[var(--surface-mid)]"
+          >
+            <button
+              type="button"
+              onClick={() => {
+                sound.playPop()
+                setViewMode('mobile')
+              }}
+              title="Switch to Smartphone Edition"
+              aria-pressed={isSmartphoneMode}
+              className={`inline-flex items-center gap-1 h-7 px-2 rounded-full text-[11px] font-semibold transition-all active:scale-95 ${
+                isSmartphoneMode
+                  ? 'bg-[var(--primary)] text-white shadow-sm'
+                  : 'text-[var(--on-surface-dim)] hover:text-[var(--on-surface)]'
+              }`}
+            >
+              <span className="material-symbols-outlined text-[15px]">smartphone</span>
+              <span className="hidden md:inline">Phone</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                sound.playPop()
+                setViewMode('desktop')
+              }}
+              title="Switch to Desktop Edition"
+              aria-pressed={!isSmartphoneMode}
+              className={`inline-flex items-center gap-1 h-7 px-2 rounded-full text-[11px] font-semibold transition-all active:scale-95 ${
+                !isSmartphoneMode
+                  ? 'bg-[var(--primary)] text-white shadow-sm'
+                  : 'text-[var(--on-surface-dim)] hover:text-[var(--on-surface)]'
+              }`}
+            >
+              <span className="material-symbols-outlined text-[15px]">desktop_windows</span>
+              <span className="hidden md:inline">Desktop</span>
+            </button>
           </div>
 
           <HeroThemePicker />

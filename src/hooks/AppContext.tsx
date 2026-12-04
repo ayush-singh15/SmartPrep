@@ -82,6 +82,8 @@ interface AppContextValue {
   toggleFx: () => void
   viewMode: 'auto' | 'mobile' | 'desktop'
   setViewMode: (mode: 'auto' | 'mobile' | 'desktop') => void
+  effectiveViewMode: 'mobile' | 'desktop'
+  isSmartphoneMode: boolean
 
   // Backend Status
   backendStatus: 'online' | 'offline' | 'checking'
@@ -205,6 +207,22 @@ export function AppProvider({ children }: AppProviderProps) {
     const saved = getItem<string>('smartprep_view_mode' as any, 'auto')
     return saved === 'mobile' || saved === 'desktop' ? saved : 'auto'
   })
+  const [viewportIsMobile, setViewportIsMobile] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(max-width: 767px)').matches : false
+  )
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const mq = window.matchMedia('(max-width: 767px)')
+    const onChange = (e: MediaQueryListEvent) => setViewportIsMobile(e.matches)
+    setViewportIsMobile(mq.matches)
+    mq.addEventListener('change', onChange)
+    return () => mq.removeEventListener('change', onChange)
+  }, [])
+
+  const effectiveViewMode: 'mobile' | 'desktop' =
+    viewMode === 'mobile' ? 'mobile' : viewMode === 'desktop' ? 'desktop' : (viewportIsMobile ? 'mobile' : 'desktop')
+  const isSmartphoneMode = effectiveViewMode === 'mobile'
   const [backendStatus, setBackendStatus] = useState<'online' | 'offline' | 'checking'>('checking')
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -251,7 +269,8 @@ export function AppProvider({ children }: AppProviderProps) {
 
   useEffect(() => {
     document.documentElement.dataset.viewMode = viewMode
-  }, [viewMode])
+    document.documentElement.dataset.effectiveView = effectiveViewMode
+  }, [viewMode, effectiveViewMode])
 
   const setViewMode = useCallback((mode: 'auto' | 'mobile' | 'desktop') => {
     setViewModeState(mode)
@@ -924,6 +943,8 @@ export function AppProvider({ children }: AppProviderProps) {
       toggleFx,
       viewMode,
       setViewMode,
+      effectiveViewMode,
+      isSmartphoneMode,
 
       // Backend
       backendStatus,

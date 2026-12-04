@@ -126,7 +126,7 @@ function SafeMentorMessage({ text }) {
 }
 
 export default function AIChat() {
-  const { auth, progress, profile, practice, attempts, addPracticeQuestion } = useApp()
+  const { auth, logout, progress, profile, practice, attempts, addPracticeQuestion } = useApp()
   const [mode, setMode] = useState('dsa')
   const [hintFirst, setHintFirst] = useState(false)
   const [language, setLanguage] = useState('JavaScript')
@@ -211,7 +211,7 @@ export default function AIChat() {
       const status = err?.status
       const reply =
         status === 401
-          ? '**Your session has expired.** Please click **Sign Out** (bottom-left) and **Sign In** again to reconnect to the live AI Mentor.'
+          ? '**Your session has expired.** Click **Sign In Again** below to reconnect to the live Groq/Gemini AI Mentor.'
           : status === 429
             ? '**Rate limit reached.** Please wait a moment and try your question again.'
             : getAIResponse(clean, progress || {}, profile || {}, practice || [], attempts || [])
@@ -221,7 +221,7 @@ export default function AIChat() {
           id: Date.now() + 1,
           role: 'assistant',
           text: reply,
-          provider: status === 401 || status === 429 ? 'auth-notice' : 'local-fallback',
+          provider: status === 401 ? 'session-expired' : status === 429 ? 'rate-limited' : 'local-fallback',
           time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         },
       ])
@@ -258,9 +258,9 @@ export default function AIChat() {
 
   return (
     <div className="flex flex-col h-full min-h-0">
-      {/* Mentor Controls Bar */}
-      <div className="flex items-center justify-between gap-2 flex-wrap pb-3 border-b border-[var(--border)]">
-        <div className="flex items-center gap-1.5 flex-wrap">
+      {/* Mentor Controls Bar — smartphone-friendly horizontal scroll */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-3 border-b border-[var(--border)]">
+        <div className="sp-hscroll flex items-center gap-1.5">
           {MODES.map((m) => {
             const active = m.id === mode
             return (
@@ -271,7 +271,7 @@ export default function AIChat() {
                   sound.playPop()
                   setMode(m.id)
                 }}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
+                className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-semibold border transition-all ${
                   active
                     ? 'border-[var(--border-bright)] bg-[var(--primary-bg)] text-[var(--primary)]'
                     : 'border-[var(--border)] bg-[var(--surface-mid)]/60 text-[var(--on-surface-dim)] hover:text-[var(--on-surface)]'
@@ -284,45 +284,47 @@ export default function AIChat() {
           })}
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
-          {mode === 'dsa' && (
-            <button
-              type="button"
-              onClick={() => {
-                sound.playPop()
-                setHintFirst((v) => !v)
-              }}
-              className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
-                hintFirst
-                  ? 'border-[var(--border-bright)] bg-[var(--primary-bg)] text-[var(--primary)]'
-                  : 'border-[var(--border)] bg-[var(--surface-mid)]/60 text-[var(--on-surface-dim)]'
-              }`}
-              title="Socratic mode: give progressive hints before full code"
-            >
-              Hint-first: {hintFirst ? 'ON' : 'OFF'}
-            </button>
-          )}
+        <div className="flex items-center justify-between sm:justify-end gap-2 flex-wrap">
+          <div className="flex items-center gap-2">
+            {mode === 'dsa' && (
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playPop()
+                  setHintFirst((v) => !v)
+                }}
+                className={`px-2.5 py-1.5 sm:py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
+                  hintFirst
+                    ? 'border-[var(--border-bright)] bg-[var(--primary-bg)] text-[var(--primary)]'
+                    : 'border-[var(--border)] bg-[var(--surface-mid)]/60 text-[var(--on-surface-dim)]'
+                }`}
+                title="Socratic mode: give progressive hints before full code"
+              >
+                Hint-first: {hintFirst ? 'ON' : 'OFF'}
+              </button>
+            )}
 
-          <select
-            value={language}
-            onChange={(e) => setLanguage(e.target.value)}
-            aria-label="Preferred coding language"
-            className="px-2.5 py-1 rounded-lg text-[11px] font-semibold border border-[var(--border)] bg-[var(--surface-mid)] text-[var(--on-surface)] outline-none"
-          >
-            {LANGUAGES.map((lang) => (
-              <option key={lang} value={lang}>
-                {lang}
-              </option>
-            ))}
-          </select>
+            <select
+              value={language}
+              onChange={(e) => setLanguage(e.target.value)}
+              aria-label="Preferred coding language"
+              className="px-2.5 py-1.5 sm:py-1 rounded-lg text-[12px] sm:text-[11px] font-semibold border border-[var(--border)] bg-[var(--surface-mid)] text-[var(--on-surface)] outline-none"
+            >
+              {LANGUAGES.map((lang) => (
+                <option key={lang} value={lang}>
+                  {lang}
+                </option>
+              ))}
+            </select>
+          </div>
 
           {providerInfo && (
-            <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono border border-[var(--border)] bg-[var(--surface-mid)]/70 text-[var(--on-surface-dim)]">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono border border-[var(--border)] bg-[var(--surface-mid)]/70 text-[var(--on-surface-dim)]">
               <span
                 className="w-1.5 h-1.5 rounded-full"
                 style={{ backgroundColor: providerInfo.configured ? 'var(--primary)' : 'var(--warning)' }}
               />
-              {providerInfo.configured ? `Live LLM · ${providerInfo.provider}` : 'Local Mentor'}
+              {providerInfo.configured ? `Live · ${providerInfo.provider}` : 'Local Mentor'}
             </span>
           )}
         </div>
@@ -351,6 +353,19 @@ export default function AIChat() {
                 <p className="text-[13px] leading-relaxed whitespace-pre-wrap m-0">{msg.text}</p>
               ) : (
                 <SafeMentorMessage text={msg.text} />
+              )}
+
+              {msg.provider === 'session-expired' && (
+                <div className="mt-2.5 pt-2 border-t border-[var(--border)]">
+                  <button
+                    type="button"
+                    onClick={() => logout()}
+                    className="sp-btn-primary inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-semibold"
+                  >
+                    <span className="material-symbols-outlined text-[15px]">login</span>
+                    <span>Sign In Again</span>
+                  </button>
+                </div>
               )}
 
               {msg.suggestedPractice && (
@@ -423,13 +438,13 @@ export default function AIChat() {
       </div>
 
       {/* Mode-Specific Quick Prompts */}
-      <div className="flex gap-1.5 overflow-x-auto py-2 border-t border-[var(--border)]">
+      <div className="sp-hscroll flex gap-1.5 py-2 border-t border-[var(--border)]">
         {prompts.map((p) => (
           <button
             key={p}
             type="button"
             onClick={() => sendMessage(p)}
-            className="shrink-0 text-[11px] px-3 py-1.5 rounded-full border border-[var(--border)] bg-[var(--surface-mid)]/75 text-[var(--on-surface-dim)] hover:text-[var(--on-surface)] hover:border-[var(--border-bright)] transition-colors"
+            className="shrink-0 text-[11px] px-3 py-2 sm:py-1.5 rounded-full border border-[var(--border)] bg-[var(--surface-mid)]/75 text-[var(--on-surface-dim)] hover:text-[var(--on-surface)] hover:border-[var(--border-bright)] transition-colors"
           >
             {p}
           </button>
@@ -448,12 +463,12 @@ export default function AIChat() {
           value={input}
           onChange={(e) => setInput(e.target.value)}
           placeholder={activeModeMeta.placeholder}
-          className="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface-mid)] text-[var(--on-surface)] text-sm outline-none focus:border-[var(--primary)]"
+          className="flex-1 min-w-0 min-h-[44px] px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface-mid)] text-[var(--on-surface)] text-[16px] sm:text-sm outline-none focus:border-[var(--primary)]"
         />
         <button
           type="submit"
           disabled={!input.trim() || typing}
-          className="sp-btn-primary px-4 py-2.5 inline-flex items-center justify-center shrink-0 disabled:opacity-45"
+          className="sp-btn-primary min-w-[44px] min-h-[44px] px-4 py-2.5 inline-flex items-center justify-center shrink-0 disabled:opacity-45"
           aria-label="Send to SmartPrep Mentor"
         >
           <span className="material-symbols-outlined text-[18px]">send</span>

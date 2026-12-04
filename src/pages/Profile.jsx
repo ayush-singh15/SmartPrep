@@ -8,7 +8,7 @@ const SEMESTERS = ['1st Semester', '2nd Semester', '3rd Semester', '4th Semester
 const STUDY_HOURS = ['1', '2', '3', '4', '5', '6']
 
 export default function Profile() {
-  const { profile, updateProfile, progress, selectGoal, theme, toggleTheme, resetDemo, logout, auth } = useApp()
+  const { profile, updateProfile, progress, selectGoal, theme, toggleTheme, resetDemo, logout, auth, viewMode, setViewMode, isSmartphoneMode } = useApp()
   const navigate = useNavigate()
   const [editing, setEditing] = useState(false)
   const [form, setForm] = useState({ ...profile })
@@ -81,6 +81,78 @@ export default function Profile() {
       )}
 
       
+      {/* Dedicated Smartphone vs Desktop App Edition Switcher */}
+      <Section title="App Edition — Smartphone vs Desktop" code="DISPLAY_MODE">
+        <div className="flex flex-col gap-3">
+          <p className="text-xs text-[var(--on-surface-dim)] m-0">
+            Choose between two purpose-built SmartPrep layouts — a thumb-first Smartphone Edition or the full multi-column Desktop Edition — or let SmartPrep auto-detect your screen.
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={() => setViewMode('mobile')}
+              className={`text-left p-3.5 rounded-xl border transition-all active:scale-[0.99] ${
+                viewMode === 'mobile' || (viewMode === 'auto' && isSmartphoneMode)
+                  ? 'border-[var(--border-bright)] bg-[var(--primary-bg)] shadow-sm'
+                  : 'border-[var(--border)] bg-[var(--surface-mid)]/60 hover:border-[var(--border-bright)]'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2 mb-1.5">
+                <span className="inline-flex items-center gap-2 text-sm font-bold text-[var(--on-surface)]">
+                  <span className="material-symbols-outlined text-[20px] text-[var(--primary)]">smartphone</span>
+                  Smartphone Edition
+                </span>
+                {viewMode === 'mobile' && (
+                  <span className="mono text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--primary)] text-white">ACTIVE</span>
+                )}
+              </div>
+              <p className="text-[11px] text-[var(--on-surface-dim)] leading-relaxed m-0">
+                Single-column app shell, floating 5-tab thumb dock, full-height AI Mentor chat, larger touch targets, and zero horizontal scrolling.
+              </p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setViewMode('desktop')}
+              className={`text-left p-3.5 rounded-xl border transition-all active:scale-[0.99] ${
+                viewMode === 'desktop' || (viewMode === 'auto' && !isSmartphoneMode)
+                  ? 'border-[var(--border-bright)] bg-[var(--primary-bg)] shadow-sm'
+                  : 'border-[var(--border)] bg-[var(--surface-mid)]/60 hover:border-[var(--border-bright)]'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2 mb-1.5">
+                <span className="inline-flex items-center gap-2 text-sm font-bold text-[var(--on-surface)]">
+                  <span className="material-symbols-outlined text-[20px] text-[var(--primary)]">desktop_windows</span>
+                  Desktop Edition
+                </span>
+                {viewMode === 'desktop' && (
+                  <span className="mono text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--primary)] text-white">ACTIVE</span>
+                )}
+              </div>
+              <p className="text-[11px] text-[var(--on-surface-dim)] leading-relaxed m-0">
+                Persistent workspace sidebar, wide multi-column analytics, Ctrl+K quick jump, and full-width code & study studio.
+              </p>
+            </button>
+          </div>
+          <div className="flex items-center justify-between gap-2 pt-1 flex-wrap">
+            <span className="mono text-[11px] text-[var(--on-surface-dim)]">
+              Current mode: <strong className="text-[var(--primary)]">{viewMode === 'auto' ? `Auto (${isSmartphoneMode ? 'Smartphone' : 'Desktop'})` : viewMode === 'mobile' ? 'Smartphone Edition' : 'Desktop Edition'}</strong>
+            </span>
+            <button
+              type="button"
+              onClick={() => setViewMode('auto')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
+                viewMode === 'auto'
+                  ? 'border-[var(--border-bright)] bg-[var(--primary-bg)] text-[var(--primary)]'
+                  : 'border-[var(--border)] bg-[var(--surface-mid)] text-[var(--on-surface-dim)] hover:text-[var(--on-surface)]'
+              }`}
+            >
+              Auto-Detect Device
+            </button>
+          </div>
+        </div>
+      </Section>
+
       {/* Achievements & Engineering Badges */}
       <Section title="Engineering Badges & Badges" code="ACHIEVEMENTS">
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: 8 }}>

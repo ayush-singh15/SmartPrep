@@ -8,7 +8,7 @@ import { sound } from '../utils/sound'
 export default function Sidebar() {
   const location = useLocation()
   const navigate = useNavigate()
-  const { progress, profile, logout, auth } = useApp()
+  const { progress, profile, logout, auth, setViewMode } = useApp()
   const items = [...NAV_ITEMS, { path: '/profile', icon: 'settings', label: 'Profile' }]
 
   return (
@@ -54,6 +54,18 @@ export default function Sidebar() {
             <span>On track</span>
           </div>
         </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            sound.playPop()
+            setViewMode('mobile')
+          }}
+          className="flex items-center justify-center gap-2 w-full py-2 px-3 rounded-lg border border-[var(--border)] bg-[var(--surface-mid)]/65 hover:border-[var(--border-bright)] text-xs font-semibold text-[var(--on-surface)] transition-all active:scale-95"
+        >
+          <span className="material-symbols-outlined text-[16px] text-[var(--primary)]">smartphone</span>
+          <span>Smartphone Edition</span>
+        </button>
 
         <div className="flex items-center gap-2.5 rounded-lg border border-[var(--border)] p-2.5">
           <div className="w-8 h-8 shrink-0 rounded-full bg-[var(--primary-gradient)] flex items-center justify-center text-white font-bold text-xs">

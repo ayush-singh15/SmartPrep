@@ -304,7 +304,14 @@ class ApiClient {
               this.refreshPromise = null
             })
           }
-          await this.refreshPromise
+          try {
+            await this.refreshPromise
+          } catch {
+            const sessionErr = new Error('Session expired. Please sign in again.')
+            ;(sessionErr as any).status = 401
+            ;(sessionErr as any).code = 'SESSION_EXPIRED'
+            throw sessionErr
+          }
           return this.request<T>(endpoint, options, false)
         }
         // Create error with status code

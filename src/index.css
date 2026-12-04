@@ -3746,25 +3746,74 @@ html, body {
   }
 }
 
-/* Force Phone Mode (compact single-column layout even on wide screens) */
+/* ── Dual-Edition Engine: Smartphone Edition vs Desktop Edition ── */
+
+/* Smooth horizontal chip scrollers on smartphones */
+.sp-hscroll {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.sp-hscroll::-webkit-scrollbar {
+  display: none;
+}
+
+/* Smartphone Edition — forced mobile mode (even on wide laptop/desktop screens) */
 :root[data-view-mode="mobile"] main > div {
   max-width: 440px !important;
   margin-left: auto !important;
   margin-right: auto !important;
+  padding-left: 12px !important;
+  padding-right: 12px !important;
+  padding-top: 14px !important;
 }
-:root[data-view-mode="mobile"] aside {
+:root[data-view-mode="mobile"] aside,
+:root[data-view-mode="mobile"] .sp-cmdk-trigger {
   display: none !important;
 }
 :root[data-view-mode="mobile"] main {
-  padding-left: 12px !important;
-  padding-right: 12px !important;
-  padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px)) !important;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+  padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)) !important;
 }
 :root[data-view-mode="mobile"] nav[aria-label="Mobile navigation"] {
   display: block !important;
 }
+/* Collapse wide multi-column desktop grids cleanly inside forced Smartphone Edition */
+:root[data-view-mode="mobile"] main .grid-cols-3,
+:root[data-view-mode="mobile"] main .md\:grid-cols-2,
+:root[data-view-mode="mobile"] main .md\:grid-cols-3,
+:root[data-view-mode="mobile"] main .lg\:grid-cols-2,
+:root[data-view-mode="mobile"] main .lg\:grid-cols-3,
+:root[data-view-mode="mobile"] main .lg\:grid-cols-12,
+:root[data-view-mode="mobile"] main .sm\:grid-cols-2 {
+  grid-template-columns: minmax(0, 1fr) !important;
+}
+:root[data-view-mode="mobile"] main .lg\:col-span-8,
+:root[data-view-mode="mobile"] main .lg\:col-span-4,
+:root[data-view-mode="mobile"] main .lg\:col-span-7,
+:root[data-view-mode="mobile"] main .lg\:col-span-5 {
+  grid-column: span 1 / span 1 !important;
+}
+:root[data-view-mode="mobile"] main .sp-mobile-2col {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+}
 
-/* Force Desktop Mode (full desktop canvas with horizontal pan on phones) */
+/* Shared Smartphone Edition polish (both forced mobile AND real smartphones <= 767px) */
+:root[data-effective-view="mobile"] main {
+  overflow-x: clip;
+}
+:root[data-effective-view="mobile"] .sp-card {
+  padding: 14px !important;
+  border-radius: 16px;
+}
+:root[data-effective-view="mobile"] input,
+:root[data-effective-view="mobile"] textarea,
+:root[data-effective-view="mobile"] select {
+  font-size: 16px;
+}
+
+/* Force Desktop Edition (full desktop workspace with horizontal pan on phones) */
 :root[data-view-mode="desktop"] {
   overflow-x: auto !important;
 }
