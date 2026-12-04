@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { useApp } from '../hooks/AppContext'
 import ThemeToggle from './ThemeToggle'
@@ -12,10 +13,14 @@ export default function Navbar({ onOpenCommand } = {}) {
   const location = useLocation()
   const [menuOpen, setMenuOpen] = useState(false)
   const menuRef = useRef(null)
+  const sheetRef = useRef(null)
 
   useEffect(() => {
     if (!menuOpen) return
-    const close = (e) => { if (menuRef.current && !menuRef.current.contains(e.target)) setMenuOpen(false) }
+    const close = (e) => {
+      if (menuRef.current?.contains(e.target) || sheetRef.current?.contains(e.target)) return
+      setMenuOpen(false)
+    }
     const esc = (e) => { if (e.key === 'Escape') setMenuOpen(false) }
     document.addEventListener('mousedown', close)
     document.addEventListener('keydown', esc)
@@ -110,19 +115,20 @@ export default function Navbar({ onOpenCommand } = {}) {
                 expand_more
               </span>
             </button>
-            {menuOpen && (
+            {menuOpen && typeof document !== 'undefined' && createPortal(
               <>
                 <div
-                  className="sm:hidden fixed inset-0 z-40 bg-black/55 backdrop-blur-xs"
+                  className="fixed inset-0 z-[110] bg-black/50 backdrop-blur-xs sm:bg-transparent sm:backdrop-blur-none"
                   onClick={() => setMenuOpen(false)}
                   aria-hidden="true"
                 />
                 <div
+                  ref={sheetRef}
                   role="menu"
-                  className="sp-fadein fixed sm:absolute inset-x-3 bottom-4 sm:inset-x-auto sm:bottom-auto sm:right-0 sm:mt-2 sm:w-64 rounded-2xl sm:rounded-xl border border-[var(--border-bright)] bg-[var(--surface-low)] shadow-2xl overflow-hidden z-50"
+                  className="sp-fadein sp-spatial-sheet fixed inset-x-3 bottom-4 sm:inset-x-auto sm:bottom-auto sm:top-[70px] sm:right-6 sm:w-64 rounded-2xl border border-[var(--border-bright)] shadow-2xl overflow-hidden z-[120]"
                   style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
                 >
-                  <div className="sm:hidden w-10 h-1 rounded-full bg-[var(--border)] mx-auto mt-2.5" />
+                  <div className="sm:hidden w-10 h-1 rounded-full bg-[var(--on-surface-dim)]/30 mx-auto mt-2.5" />
                   <div className="px-4 py-3 border-b border-[var(--border)] flex items-center justify-between gap-2">
                     <div className="min-w-0">
                       <div className="text-sm font-semibold text-[var(--on-surface)] truncate">{profile?.name || 'Student'}</div>
@@ -141,13 +147,13 @@ export default function Navbar({ onOpenCommand } = {}) {
                   </div>
 
                   {/* Prominent Switch Account & Sign Out actions — always visible on mobile */}
-                  <div className="grid grid-cols-2 gap-2 p-3 border-b border-[var(--border)] bg-[var(--surface-mid)]/50">
+                  <div className="grid grid-cols-2 gap-2 p-3 border-b border-[var(--border)] bg-[var(--surface-mid)]/45">
                     <button
                       id="menu-switch"
                       type="button"
                       role="menuitem"
                       onClick={handleSignOut}
-                      className="flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--surface-low)] text-xs font-semibold text-[var(--on-surface)] hover:border-[var(--border-bright)] transition-colors"
+                      className="flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--surface-low)]/80 text-xs font-semibold text-[var(--on-surface)] hover:border-[var(--border-bright)] transition-colors active:scale-95"
                     >
                       <span className="material-symbols-outlined text-[16px] text-[var(--primary)]">switch_account</span>
                       <span>Switch</span>
@@ -157,19 +163,19 @@ export default function Navbar({ onOpenCommand } = {}) {
                       type="button"
                       role="menuitem"
                       onClick={handleSignOut}
-                      className="flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg border border-[var(--error)]/40 bg-[var(--error-bg)] text-xs font-semibold text-[var(--error)] hover:bg-[var(--error)]/20 transition-colors"
+                      className="flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg border border-[var(--error)]/40 bg-[var(--error-bg)] text-xs font-semibold text-[var(--error)] hover:bg-[var(--error)]/20 transition-colors active:scale-95"
                     >
                       <span className="material-symbols-outlined text-[16px]">logout</span>
                       <span>Sign out</span>
                     </button>
                   </div>
 
-                  <div className="max-h-[42dvh] sm:max-h-none overflow-y-auto">
+                  <div className="max-h-[46dvh] sm:max-h-none overflow-y-auto overscroll-contain">
                     <MenuItem id="menu-landing" icon="public" label="Landing Page" onClick={() => { setMenuOpen(false); navigate('/') }} />
                     <MenuItem id="menu-profile" icon="person" label="Profile & Settings" onClick={() => { setMenuOpen(false); navigate('/profile') }} />
                     <MenuItem id="menu-goals" icon="explore" label="Career goals" onClick={() => { setMenuOpen(false); navigate('/goals') }} />
                     <MenuItem id="menu-how" icon="help_outline" label="How it works" onClick={() => { setMenuOpen(false); navigate('/how-it-works') }} />
-                    <div className="px-4 py-2.5 border-t border-[var(--border)] bg-[var(--surface-mid)]/40">
+                    <div className="px-4 py-2.5 border-t border-[var(--border)] bg-[var(--surface-mid)]/35">
                       <div className="mono text-[10px] font-bold uppercase tracking-wider text-[var(--on-surface-dim)] mb-1.5">
                         Display Mode
                       </div>
@@ -186,10 +192,10 @@ export default function Navbar({ onOpenCommand } = {}) {
                               sound.playPop()
                               setViewMode(m.id)
                             }}
-                            className={`flex items-center justify-center gap-1 py-1.5 px-1.5 rounded-lg text-[11px] font-semibold border transition-all ${
+                            className={`flex items-center justify-center gap-1 py-1.5 px-1.5 rounded-lg text-[11px] font-semibold border transition-all active:scale-95 ${
                               viewMode === m.id
                                 ? 'border-[var(--border-bright)] bg-[var(--primary-bg)] text-[var(--primary)]'
-                                : 'border-[var(--border)] bg-[var(--surface-low)] text-[var(--on-surface-dim)]'
+                                : 'border-[var(--border)] bg-[var(--surface-low)]/75 text-[var(--on-surface-dim)]'
                             }`}
                           >
                             <span className="material-symbols-outlined text-[14px]">{m.icon}</span>
@@ -200,7 +206,8 @@ export default function Navbar({ onOpenCommand } = {}) {
                     </div>
                   </div>
                 </div>
-              </>
+              </>,
+              document.body
             )}
           </div>
         </div>

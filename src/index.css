@@ -3991,3 +3991,125 @@ h1, h2, h3 {
     0 18px 40px -24px var(--primary-glow),
     0 0 0 1px var(--border-bright) !important;
 }
+
+/* ============================================
+   ADAPTIVE SPATIAL GLASS + LIFTED DARK BACKDROPS
+   + THEME-ADAPTIVE TRANSITIONS & TOUCH SENSITIVITY
+   ============================================ */
+
+/* Lift dark backgrounds from pitch black to luminous deep twilight slates */
+:root {
+  --surface: #122119;
+  --surface-low: #182c22;
+  --surface-mid: #20392c;
+  --surface-high: #284737;
+  --surface-highest: #335946;
+}
+:root[data-hero="spiderman"] {
+  --surface: #1d141c;
+  --surface-low: #271b26;
+  --surface-mid: #322231;
+  --surface-high: #3f2b3e;
+}
+:root[data-hero="ironman"] {
+  --surface: #211713;
+  --surface-low: #2c1f1a;
+  --surface-mid: #382821;
+  --surface-high: #47332a;
+}
+:root[data-hero="thor"] {
+  --surface: #121c30;
+  --surface-low: #192742;
+  --surface-mid: #213457;
+  --surface-high: #2b426e;
+}
+:root[data-hero="doom"] {
+  --surface: #161e1c;
+  --surface-low: #1e2926;
+  --surface-mid: #273532;
+  --surface-high: #324440;
+}
+:root[data-hero="captain"] {
+  --surface: #131e33;
+  --surface-low: #1a2945;
+  --surface-mid: #233659;
+  --surface-high: #2d4570;
+}
+:root[data-hero="panther"] {
+  --surface: #1a142b;
+  --surface-low: #231b3a;
+  --surface-mid: #2e244c;
+  --surface-high: #3b2e61;
+}
+
+/* Luminous hero-tinted ambient mesh behind spatial glass */
+body {
+  transition: background-color 0.5s cubic-bezier(0.22, 1, 0.36, 1), color 0.35s ease;
+  background-image:
+    radial-gradient(760px circle at 14% 6%, color-mix(in srgb, var(--primary) 22%, transparent) 0%, transparent 58%),
+    radial-gradient(640px circle at 88% 14%, color-mix(in srgb, var(--tertiary) 18%, transparent) 0%, transparent 56%),
+    radial-gradient(620px circle at 50% 96%, color-mix(in srgb, var(--warning) 14%, transparent) 0%, transparent 58%);
+}
+
+.light body,
+body:has(.light) {
+  background-image:
+    radial-gradient(720px circle at 14% 6%, color-mix(in srgb, var(--primary) 10%, transparent) 0%, transparent 58%),
+    radial-gradient(600px circle at 88% 14%, color-mix(in srgb, var(--tertiary) 9%, transparent) 0%, transparent 56%);
+}
+
+/* Adaptive Spatial Glass Panels & Portaled Sheets */
+.sp-card,
+.sp-home-preview,
+.sp-timeline-orbit,
+.sp-spatial-sheet {
+  background: color-mix(in srgb, var(--surface-low) 66%, color-mix(in srgb, var(--primary) 7%, transparent)) !important;
+  backdrop-filter: blur(26px) saturate(175%);
+  -webkit-backdrop-filter: blur(26px) saturate(175%);
+  transition:
+    background-color 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.3s ease,
+    box-shadow 0.3s ease,
+    transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.light .sp-card,
+.light .sp-home-preview,
+.light .sp-timeline-orbit,
+.light .sp-spatial-sheet {
+  background: color-mix(in srgb, rgba(255, 255, 255, 0.82) 94%, var(--primary) 6%) !important;
+}
+
+/* Tactile Touch Sensitivity — hero-tinted press response on phones & desktop */
+.sp-card:active {
+  transform: scale(0.992);
+  border-color: var(--border-bright);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 10px 28px -14px var(--primary-glow),
+    0 0 0 1px var(--border-bright) !important;
+}
+
+button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* Theme-switch subtle realm pulse on root transition */
+@keyframes sp-realm-shift {
+  0% { opacity: 0.92; filter: saturate(1.18); }
+  100% { opacity: 1; filter: saturate(1); }
+}
+
+:root[data-hero] main {
+  animation: sp-realm-shift 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-hero] main {
+    animation: none;
+  }
+  .sp-card:active,
+  button:active:not(:disabled) {
+    transform: none;
+  }
+}

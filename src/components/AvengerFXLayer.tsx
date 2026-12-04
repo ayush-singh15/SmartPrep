@@ -252,7 +252,22 @@ export default function AvengerFXLayer() {
   const pointerRef = useRef<{ x: number; y: number; active: boolean }>({ x: -100, y: -100, active: false })
   const rafRef = useRef<number | null>(null)
   const themeRef = useRef<HeroThemeId>(heroTheme)
+  const mountedThemeRef = useRef<HeroThemeId>(heroTheme)
   themeRef.current = heroTheme
+
+  // Trigger a crisp hero transition burst + gentle mobile haptic when switching hero themes
+  useEffect(() => {
+    if (mountedThemeRef.current === heroTheme) return
+    mountedThemeRef.current = heroTheme
+    if (!fxEnabled) return
+    if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+      try { navigator.vibrate(14) } catch { /* ignore */ }
+    }
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const cx = window.innerWidth / 2
+    const cy = window.innerHeight * 0.36
+    window.dispatchEvent(new CustomEvent('sp:hero-burst', { detail: { x: cx, y: cy } }))
+  }, [heroTheme, fxEnabled])
 
   useEffect(() => {
     if (!fxEnabled) {
@@ -690,9 +705,15 @@ export default function AvengerFXLayer() {
       if (reticleRef.current) reticleRef.current.style.opacity = '0'
     }
 
+    const onCustomBurst = (e: Event) => {
+      const detail = (e as CustomEvent<{ x: number; y: number }>).detail
+      if (detail) triggerBurst(detail.x, detail.y)
+    }
+
     window.addEventListener('pointerdown', onPointerDown, { passive: true })
     window.addEventListener('pointerup', onPointerUp, { passive: true })
     window.addEventListener('pointermove', onPointerMove, { passive: true })
+    window.addEventListener('sp:hero-burst', onCustomBurst)
     document.addEventListener('mouseleave', onPointerLeave)
 
     return () => {
@@ -700,6 +721,7 @@ export default function AvengerFXLayer() {
       window.removeEventListener('pointerdown', onPointerDown)
       window.removeEventListener('pointerup', onPointerUp)
       window.removeEventListener('pointermove', onPointerMove)
+      window.removeEventListener('sp:hero-burst', onCustomBurst)
       document.removeEventListener('mouseleave', onPointerLeave)
       if (rafRef.current) {
         cancelAnimationFrame(rafRef.current)
