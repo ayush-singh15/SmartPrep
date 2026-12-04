@@ -44,17 +44,41 @@ export interface MentorResult {
 
 const LLM_TIMEOUT_MS = 25_000
 
-export function getMentorProviderStatus() {
+type ConfiguredProvider =
+  | { provider: 'groq'; model: string }
+  | { provider: 'gemini'; model: string }
+  | { provider: 'openai'; model: string }
+
+function getConfiguredProviders(): ConfiguredProvider[] {
+  const list: ConfiguredProvider[] = []
+  if (process.env.GROQ_API_KEY) {
+    list.push({ provider: 'groq', model: process.env.GROQ_MODEL || 'llama-3.3-70b-versatile' })
+  }
   if (process.env.GEMINI_API_KEY) {
-    return { configured: true, provider: 'gemini' as const, model: process.env.GEMINI_MODEL || 'gemini-flash-latest' }
+    list.push({ provider: 'gemini', model: process.env.GEMINI_MODEL || 'gemini-flash-latest' })
   }
   if (process.env.OPENAI_API_KEY) {
-    return { configured: true, provider: 'openai' as const, model: process.env.OPENAI_MODEL || 'gpt-4o-mini' }
+    list.push({ provider: 'openai', model: process.env.OPENAI_MODEL || 'gpt-4o-mini' })
   }
-  if (process.env.GROQ_API_KEY) {
-    return { configured: true, provider: 'groq' as const, model: process.env.GROQ_MODEL || 'llama-3.3-70b-versatile' }
+  return list
+}
+
+export function getMentorProviderStatus() {
+  const providers = getConfiguredProviders()
+  if (providers.length > 0) {
+    return {
+      configured: true,
+      provider: providers[0].provider,
+      model: providers[0].model,
+      availableProviders: providers.map((p) => p.provider),
+    }
   }
-  return { configured: false, provider: 'local-fallback' as const, model: 'rule-mentor-v2' }
+  return {
+    configured: false,
+    provider: 'local-fallback' as const,
+    model: 'rule-mentor-v2',
+    availableProviders: [] as string[],
+  }
 }
 
 function buildSystemPrompt(req: MentorRequest): string {
@@ -302,30 +326,30 @@ function buildStructuredFallback(req: MentorRequest): { reply: string; suggestio
 }
 
 export async function runMentorAgent(req: MentorRequest): Promise<MentorResult> {
-  const status = getMentorProviderStatus()
+  const providers = getConfiguredProviders()
   const systemPrompt = buildSystemPrompt(req)
 
-  if (status.configured) {
+  for (const target of providers) {
     try {
       let raw = ''
-      let modelUsed = status.model
-      if (status.provider === 'gemini') {
-        const geminiRes = await callGemini(systemPrompt, req, status.model)
-        raw = geminiRes.text
-        modelUsed = geminiRes.modelUsed
-      } else if (status.provider === 'openai') {
-        raw = await callOpenAICompatible(
-          'https://api.openai.com/v1/chat/completions',
-          process.env.OPENAI_API_KEY!,
-          status.model,
-          systemPrompt,
-          req
-        )
-      } else if (status.provider === 'groq') {
+      let modelUsed = target.model
+      if (target.provider === 'groq') {
         raw = await callOpenAICompatible(
           'https://api.groq.com/openai/v1/chat/completions',
           process.env.GROQ_API_KEY!,
-          status.model,
+          target.model,
+          systemPrompt,
+          req
+        )
+      } else if (target.provider === 'gemini') {
+        const geminiRes = await callGemini(systemPrompt, req, target.model)
+        raw = geminiRes.text
+        modelUsed = geminiRes.modelUsed
+      } else if (target.provider === 'openai') {
+        raw = await callOpenAICompatible(
+          'https://api.openai.com/v1/chat/completions',
+          process.env.OPENAI_API_KEY!,
+          target.model,
           systemPrompt,
           req
         )
@@ -334,13 +358,13 @@ export async function runMentorAgent(req: MentorRequest): Promise<MentorResult> 
       const { cleanText, suggestion } = extractSuggestion(raw)
       return {
         reply: cleanText,
-        provider: status.provider,
+        provider: target.provider,
         model: modelUsed,
         mode: req.mode,
         suggestedPractice: suggestion,
       }
     } catch (err) {
-      console.warn(`Mentor LLM (${status.provider}) failed, falling back cleanly:`, err)
+      console.warn(`Mentor LLM (${target.provider}) failed, trying next provider:`, err)
     }
   }
 
