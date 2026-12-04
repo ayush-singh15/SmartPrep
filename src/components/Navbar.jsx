@@ -75,13 +75,13 @@ export default function Navbar({ onOpenCommand } = {}) {
               <kbd className="sp-cmdk-kbd">Ctrl K</kbd>
             </button>
           )}
-          {/* Active Goal Pill (hidden on very small mobile) */}
-          <div className="hidden sm:flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--surface-mid)] border border-[var(--border)] text-xs shadow-inner">
-            <span className="w-2 h-2 rounded-full bg-[var(--primary)] animate-pulse" />
-            <span className="mono text-[var(--on-surface)] font-medium truncate max-w-[140px]">
+          {/* Active Goal Pill (quiet chrome) */}
+          <div className="hidden sm:flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--surface-mid)] border border-[var(--border)] text-xs">
+            <span className="w-1.5 h-1.5 rounded-full bg-[var(--primary)]" />
+            <span className="text-[var(--on-surface)] font-medium truncate max-w-[140px]">
               {goalLabel}
             </span>
-            <span className="text-[var(--primary)] font-bold font-mono">
+            <span className="text-[var(--primary)] font-semibold font-mono">
               {progress?.overallPercent || 0}%
             </span>
           </div>

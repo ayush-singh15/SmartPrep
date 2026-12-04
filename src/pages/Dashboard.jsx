@@ -73,17 +73,16 @@ export default function Dashboard() {
       <div className="sp-card p-5 sm:p-6 overflow-hidden sp-reveal sp-stagger-1">
         <div className="flex items-start justify-between gap-4">
           <div className="flex flex-col min-w-0">
-            <div className="flex items-center gap-2 mb-1.5 flex-wrap">
-              <span className="mono text-xs text-[var(--primary)] font-bold tracking-wider">
-                YOUR SMARTPREP WEEK // {(profile?.name || 'STUDENT').toUpperCase()}
+            <div className="flex items-center gap-2 mb-1">
+              <span className="text-xs text-[var(--primary)] font-semibold">
+                This week
               </span>
-              <span className="w-2 h-2 rounded-full bg-[var(--tertiary)] animate-pulse" />
             </div>
-            <h1 className="font-display text-xl sm:text-2xl font-bold text-[var(--on-surface)] tracking-tight">
+            <h1 className="font-display text-2xl sm:text-[26px] font-bold text-[var(--on-surface)] tracking-tight leading-tight">
               {getGreeting()}, {profile?.name || 'Ayush'}
             </h1>
-            <p className="text-xs sm:text-sm text-[var(--on-surface-dim)] mt-1">
-              {profile?.degree || 'Student'} {profile?.branch || 'CSE'} • {profile?.semester || profile?.year || 'Active Learner'}
+            <p className="text-sm text-[var(--on-surface-dim)] mt-1.5">
+              {profile?.degree || 'Student'} {profile?.branch || 'CSE'} · {profile?.semester || profile?.year || 'Active Learner'}
             </p>
           </div>
 
@@ -106,11 +105,11 @@ export default function Dashboard() {
 
           <ProgressBar value={progress?.overallPercent || 0} max={100} height={7} />
 
-          <div className="flex items-center justify-between text-xs text-[var(--on-surface-dim)] mt-2 flex-wrap gap-1 font-mono">
-            <span>{progress?.overallPercent || 0}% Roadmap progress</span>
-            <span className="text-[var(--tertiary)] font-semibold flex items-center gap-1">
-              <span className="w-1.5 h-1.5 rounded-full bg-[var(--tertiary)]" />
-              Plan: on track
+          <div className="flex items-center justify-between text-xs text-[var(--on-surface-dim)] mt-2.5 flex-wrap gap-1">
+            <span className="font-mono">{progress?.overallPercent || 0}% complete</span>
+            <span className="text-[var(--on-surface-dim)] font-medium flex items-center gap-1.5">
+              <span className="w-1.5 h-1.5 rounded-full bg-[var(--primary)]" />
+              On track
             </span>
           </div>
         </div>

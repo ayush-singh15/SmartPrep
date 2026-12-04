@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useApp } from '../hooks/AppContext'
 import { api } from '../services/api'
+import { GOALS } from '../data/mockData'
 
 const TEST_CASES = {
   'Two Sum': [{ id: 1, input: '[2,7,11,15]\n9', expected: '[0,1]' }, { id: 2, input: '[3,2,4]\n6', expected: '[1,2]' }],
@@ -41,20 +42,53 @@ const TEMPLATES = {
     'Binary Search': 'class Solution {\npublic:\n    int search(vector<int>& nums, int target) {\n        // return the target index, or -1\n    }\n};',
   },
 }
-const SHEET = [
-  { topic: 'Arrays & Hashing', items: ['Two Sum', 'Best Time to Buy and Sell Stock', 'Contains Duplicate'] },
-  { topic: 'Two Pointers', items: ['Valid Palindrome', 'Two Sum II', '3Sum'] },
-  { topic: 'Sliding Window', items: ['Longest Substring Without Repeating Characters', 'Minimum Window Substring'] },
-  { topic: 'Stack', items: ['Valid Parentheses', 'Min Stack', 'Daily Temperatures'] },
-  { topic: 'Binary Search', items: ['Binary Search', 'Search a 2D Matrix', 'Koko Eating Bananas'] },
-  { topic: 'Linked List', items: ['Reverse Linked List', 'Merge Two Sorted Lists', 'Linked List Cycle'] },
-  { topic: 'Trees', items: ['Invert Binary Tree', 'Maximum Depth of Binary Tree', 'Subtree of Another Tree'] },
-]
+const GOAL_SHEETS = {
+  'backend-developer': [
+    { topic: 'Java & OOP Design', items: ['Design a Payment Interface Hierarchy', 'Implement Thread-Safe Singleton Cache', 'Custom HashMap Implementation'] },
+    { topic: 'REST APIs & Spring Boot', items: ['Build Paginated CRUD Controller', 'Design Rate Limiter Middleware', 'JWT Authentication & Refresh Flow'] },
+    { topic: 'SQL & Databases', items: ['Second Highest Salary (SQL)', 'Optimize N+1 Query with Joins', 'Design Normalized Student-Course Schema'] },
+    { topic: 'Core Backend DSA', items: ['Two Sum', 'Valid Parentheses', 'LRU Cache', 'Binary Search'] },
+  ],
+  'full-stack': [
+    { topic: 'React & State Architecture', items: ['Debounced Search Input Hook', 'Optimistic Todo List with Rollback', 'Accessible Modal & Focus Trap'] },
+    { topic: 'Node & Express APIs', items: ['REST API with Zod Validation', 'Role-Based Auth Middleware', 'File Upload & Streaming Endpoint'] },
+    { topic: 'Web Performance & Security', items: ['Prevent XSS & CSRF in Forms', 'Fix React Unnecessary Re-renders', 'Infinite Scroll with Cursor Pagination'] },
+    { topic: 'Core Interview DSA', items: ['Two Sum', 'Valid Palindrome', 'Longest Substring Without Repeating Characters'] },
+  ],
+  'ai-ml': [
+    { topic: 'Python & NumPy', items: ['Vectorized Cosine Similarity', 'Implement Mini-Batch Data Loader', 'Normalize & Impute Missing Features'] },
+    { topic: 'Machine Learning Core', items: ['Linear Regression from Scratch', 'K-Means Clustering Implementation', 'Precision, Recall & ROC-AUC Calculator'] },
+    { topic: 'Deep Learning & NLP', items: ['Implement Softmax & Cross-Entropy Loss', 'Scaled Dot-Product Attention', 'Text Tokenizer & TF-IDF Pipeline'] },
+    { topic: 'ML System Design', items: ['Handle Class Imbalance in Fraud Detection', 'Detect Data Drift in Production'] },
+  ],
+  'data-engineer': [
+    { topic: 'SQL & Window Functions', items: ['Running Total & Moving Average (SQL)', 'Top 3 Salaries per Department', 'Deduplicate Event Logs with ROW_NUMBER'] },
+    { topic: 'ETL & Data Modeling', items: ['Design Star Schema for E-Commerce', 'Idempotent Incremental Load Pipeline', 'Slowly Changing Dimension (Type 2)'] },
+    { topic: 'Spark & Distributed Data', items: ['Fix Data Skew in Spark Joins', 'Partitioning & Parquet Compaction Strategy', 'Streaming Aggregations with Watermarks'] },
+  ],
+  'android-developer': [
+    { topic: 'Kotlin & Coroutines', items: ['Structured Concurrency with async/await', 'StateFlow vs SharedFlow Event Bus', 'Retry API Call with Exponential Backoff'] },
+    { topic: 'Jetpack Compose UI', items: ['Build LazyColumn with Sticky Headers', 'Hoist State in Multi-Step Form', 'Smooth Animated Progress Card'] },
+    { topic: 'Architecture & Storage', items: ['Offline-First Repository with Room', 'MVVM ViewModel Unit Test', 'Fix Memory Leak in Lifecycle Observer'] },
+  ],
+  'placement-prep': [
+    { topic: 'Arrays & Hashing', items: ['Two Sum', 'Best Time to Buy and Sell Stock', 'Contains Duplicate'] },
+    { topic: 'Two Pointers', items: ['Valid Palindrome', 'Two Sum II', '3Sum'] },
+    { topic: 'Sliding Window', items: ['Longest Substring Without Repeating Characters', 'Minimum Window Substring'] },
+    { topic: 'Stack', items: ['Valid Parentheses', 'Min Stack', 'Daily Temperatures'] },
+    { topic: 'Binary Search', items: ['Binary Search', 'Search a 2D Matrix', 'Koko Eating Bananas'] },
+    { topic: 'Linked List', items: ['Reverse Linked List', 'Merge Two Sorted Lists', 'Linked List Cycle'] },
+    { topic: 'Trees', items: ['Invert Binary Tree', 'Maximum Depth of Binary Tree', 'Subtree of Another Tree'] },
+  ],
+}
 
 const EMPTY_FORM = { title: '', url: '', topic: '', source: 'LeetCode' }
 
 export default function PracticeBoard() {
-  const { practice, attempts, addPracticeQuestion, togglePracticeQuestion, markPracticeSolved, removePracticeQuestion, recordPracticeAttempt, reviewSolution, awardPracticeXp } = useApp()
+  const { progress, practice, attempts, addPracticeQuestion, togglePracticeQuestion, markPracticeSolved, removePracticeQuestion, recordPracticeAttempt, reviewSolution, awardPracticeXp } = useApp()
+  const goalId = progress?.goalId || 'backend-developer'
+  const goalTitle = GOALS.find(g => g.id === goalId)?.title || 'Backend Developer'
+  const SHEET = useMemo(() => GOAL_SHEETS[goalId] || GOAL_SHEETS['placement-prep'], [goalId])
   const [form, setForm] = useState(EMPTY_FORM)
   const [showForm, setShowForm] = useState(false)
   const [activeTopic, setActiveTopic] = useState('All topics')
@@ -72,13 +106,22 @@ export default function PracticeBoard() {
   const [reviewing, setReviewing] = useState(false)
   const [showCode, setShowCode] = useState(false)
 
-  const done = practice.filter(item => item.status === 'DONE').length
+  // Reset topic filter & daily recommendation whenever the user switches career goals
+  useEffect(() => {
+    setActiveTopic('All topics')
+    setDaily(null)
+  }, [goalId])
+
+  const done = practice.filter(item => String(item.status || '').toUpperCase() === 'DONE').length
   const topics = useMemo(() => Array.from(new Set(practice.map(item => item.topic).filter(Boolean))), [practice])
   const questions = activeTopic === 'All topics' ? practice : practice.filter(item => item.topic === activeTopic)
   const availableDaily = SHEET.flatMap(group => group.items.map(title => ({ title, topic: group.topic }))).filter(item => !practice.some(saved => saved.title === item.title))
-  const weakTopics = useMemo(() => { const counts = attempts.filter(item => item.quality !== 'good').reduce((map, item) => { map[item.topic] = (map[item.topic] || 0) + 1; return map }, {}); return Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([topic]) => topic) }, [attempts])
+  const weakTopics = useMemo(() => { const counts = attempts.filter(item => String(item.quality || '').toUpperCase() !== 'GOOD').reduce((map, item) => { map[item.topic] = (map[item.topic] || 0) + 1; return map }, {}); return Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([topic]) => topic) }, [attempts])
   const recommended = availableDaily.find(item => weakTopics.includes(item.topic)) || availableDaily.find(item => topics.includes(item.topic)) || availableDaily[0]
   function chooseDaily() { if (recommended) setDaily(recommended) }
+  function loadStarterPack() {
+    availableDaily.slice(0, 3).forEach(item => addSheetQuestion(item.title, item.topic))
+  }
 
   function submit(e) {
     e.preventDefault()
@@ -185,7 +228,7 @@ export default function PracticeBoard() {
       <div className="sp-practice-toolbar"><div className="sp-practice-filters"><button className={activeTopic === 'All topics' ? 'active' : ''} onClick={() => setActiveTopic('All topics')}>All topics</button>{topics.map(topic => <button key={topic} className={activeTopic === topic ? 'active' : ''} onClick={() => setActiveTopic(topic)}>{topic}</button>)}</div><button className="sp-sheet-toggle" onClick={() => setShowSheet(value => !value)}><span className="material-symbols-outlined">{showSheet ? 'expand_less' : 'expand_more'}</span> Topic sheet</button></div>
       <div className="sp-practice-list">{questions.length === 0 ? <div className="sp-practice-empty"><span className="material-symbols-outlined">playlist_add</span><p>Your queue is empty. Add a question or pick one from the topic sheet.</p></div> : questions.map(item => <div className={`sp-practice-item ${item.status === 'DONE' ? 'is-done' : ''}`} key={item.id}><button className="sp-practice-check" onClick={() => togglePracticeQuestion(item.id)} aria-label="Toggle solved"><span className="material-symbols-outlined">{item.status === 'DONE' ? 'check_circle' : 'radio_button_unchecked'}</span></button><button className="sp-practice-copy sp-practice-open-answer" onClick={() => openReview(item)}><strong>{item.title}</strong><span>{item.topic || 'General practice'} · {item.source} · explain your approach</span></button>{item.url && <a href={item.url} target="_blank" rel="noreferrer" className="sp-practice-open"><span className="material-symbols-outlined">open_in_new</span></a>}<button className="sp-practice-delete" onClick={() => removePracticeQuestion(item.id)} aria-label="Delete question"><span className="material-symbols-outlined">delete</span></button></div>)}</div>
     </main>
-    {showSheet && <aside className="sp-sheet"><div className="sp-sheet-header"><div><span className="sp-eyebrow">SmartPrep topic sheet</span><h2>Pick today’s topic</h2></div><span className="sp-sheet-count">{SHEET.length} topics</span></div>{SHEET.map(group => <section key={group.topic} className="sp-sheet-group"><h3>{group.topic}</h3>{group.items.map(title => { const already = practice.some(item => item.title === title); return <button key={title} disabled={already} onClick={() => addSheetQuestion(title, group.topic)}><span className="material-symbols-outlined">{already ? 'check_circle' : 'add_circle'}</span><span>{title}</span></button> })}</section>)}<p className="sp-sheet-note">A curated SmartPrep starter sheet. We can expand it with difficulty, daily plans, explanations, and leaderboards next.</p></aside>}
+    {showSheet && <aside className="sp-sheet"><div className="sp-sheet-header"><div><span className="sp-eyebrow">{goalTitle} sheet</span><h2>Pick today’s topic</h2></div><span className="sp-sheet-count">{SHEET.length} topics</span></div>{availableDaily.length > 0 && <button type="button" className="sp-btn-secondary" style={{ width: '100%', padding: '8px 10px', marginBottom: 12, fontSize: '0.75rem' }} onClick={loadStarterPack}>+ Add 3 starter {goalTitle} questions</button>}{SHEET.map(group => <section key={group.topic} className="sp-sheet-group"><h3>{group.topic}</h3>{group.items.map(title => { const already = practice.some(item => item.title === title); return <button key={title} disabled={already} onClick={() => addSheetQuestion(title, group.topic)}><span className="material-symbols-outlined">{already ? 'check_circle' : 'add_circle'}</span><span>{title}</span></button> })}</section>)}<p className="sp-sheet-note">Curated for {goalTitle}. Switch your goal anytime to load a different track sheet.</p></aside>}
     {selected && <div className="sp-answer-modal"><div className="sp-answer-card"><button className="sp-answer-close" onClick={() => setSelected(null)} aria-label="Close review"><span className="material-symbols-outlined">close</span></button><span className="sp-eyebrow">Explain your solution</span><h2>{selected.title}</h2><p>Write your approach in your own words. SmartPrep checks whether you included an idea, complexity, and edge case.</p><form onSubmit={reviewAnswer}><textarea autoFocus value={answer} onChange={e => setAnswer(e.target.value)} placeholder="I would solve this by..." rows={7} /><button className="sp-btn-primary" type="submit">Check my explanation</button></form>{feedback && <div className={`sp-answer-feedback ${feedback.type}`}><span className="material-symbols-outlined">{feedback.type === 'success' ? 'check_circle' : 'lightbulb'}</span>{feedback.text}</div>}<button type="button" className="sp-code-toggle" onClick={() => setShowCode(value => !value)}><span className="material-symbols-outlined">{showCode ? "expand_less" : "code"}</span>{showCode ? "Hide code workspace" : "Paste or write your solution"}</button>{showCode && <form className="sp-solution-form" onSubmit={reviewSolutionSubmit}><label>Your solution <span>Paste code or write pseudocode</span></label><select className="sp-language-select" value={language} onChange={e => { setLanguage(e.target.value); setSolution(TEMPLATES[e.target.value]?.[selected?.title] || "") }}><option>JavaScript</option><option>Python</option><option>Java</option><option>C++</option></select><button type="button" className="sp-template-button" onClick={loadTemplate}>Load starter template</button><textarea value={solution} onChange={e => setSolution(e.target.value)} placeholder="Paste your solution here..." rows={9} /><div className="sp-test-cases"><label>Sample test cases <span>These inputs are sent to the code runner</span></label>{testCases.map(test => <div className="sp-test-row" key={test.id}><input placeholder="Input" value={test.input} onChange={e => updateTestCase(test.id, "input", e.target.value)} /><input placeholder="Expected output" value={test.expected} onChange={e => updateTestCase(test.id, "expected", e.target.value)} /></div>)}<button type="button" className="sp-test-add" onClick={() => setTestCases(cases => [...cases, { id: Date.now(), input: "", expected: "" }])}>+ Add test case</button></div><div className="sp-solution-actions"><button className="sp-btn-secondary" type="button" onClick={runSolution}>{running ? "Checking..." : "Run backend check"}</button><button className="sp-btn-secondary" type="submit">{reviewing ? "Reviewing..." : "Review solution"}</button></div>{runResult && <div className={`sp-answer-feedback ${runResult.type}`}><span className="material-symbols-outlined">{runResult.type === 'success' ? 'check_circle' : 'error'}</span><div><strong>{runResult.text}</strong>{runResult.results?.map(test => <div key={test.id} className="sp-run-result"><span>{test.passed ? '✓' : '✕'} Test {test.id}: {test.status}</span>{test.stderr && <small>{test.stderr}</small>}{test.compileOutput && <small>{test.compileOutput}</small>}{test.stdout && <small>Output: {test.stdout}</small>}</div>)}</div></div>}</form>}{showCode && solutionFeedback && <div className={`sp-answer-feedback ${solutionFeedback.type}`}><span className="material-symbols-outlined">{solutionFeedback.type === 'success' ? 'check_circle' : 'lightbulb'}</span>{solutionFeedback.text}</div>}</div></div>}
   </div>
 }

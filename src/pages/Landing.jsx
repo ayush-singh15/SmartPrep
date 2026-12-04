@@ -33,7 +33,7 @@ export default function Landing() {
 
         <div className="sp-home-preview sp-reveal sp-stagger-2" aria-label="SmartPrep workspace preview">
           <div className="sp-preview-top"><BrandLogo size={24} compact /><span className="sp-preview-status"><i /> on track</span></div>
-          <div className="sp-preview-label">THIS WEEK</div>
+          <div className="sp-preview-label">This week</div>
           <div className="sp-preview-heading">Build your backend foundation</div>
           <div className="sp-preview-progress"><div><span>Weekly progress</span><strong>62%</strong></div><div className="progress-track"><div className="progress-fill" style={{ width: '62%' }} /></div></div>
           <div className="sp-preview-list"><div><span className="material-symbols-outlined done">check_circle</span><span>HTTP & REST fundamentals</span><b>Done</b></div><div><span className="material-symbols-outlined current">play_circle</span><span>Build an Express API</span><b className="now">Today</b></div><div><span className="material-symbols-outlined next">radio_button_unchecked</span><span>Persist data with a database</span><b>Next</b></div></div>
@@ -70,8 +70,8 @@ export default function Landing() {
           </svg>
           <div className="sp-timeline-core">
             <span className="material-symbols-outlined">account_tree</span>
-            <strong>SMARTPREP</strong>
-            <small>branches live</small>
+            <strong>SmartPrep</strong>
+            <small>Active path</small>
           </div>
           {TIMELINE_LANES.map((lane, index) => (
             <div className={`sp-timeline-node sp-timeline-node-${index + 1}`} key={lane}>

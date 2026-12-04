@@ -89,11 +89,11 @@ export default function ConsistencyHeatmap({
     <div className="sp-card p-5 sp-reveal sp-stagger-2">
       <div className="flex items-center justify-between gap-3 flex-wrap mb-3.5">
         <div>
-          <div className="mono text-[10px] text-[var(--primary)] font-bold tracking-wider uppercase">
-            12-WEEK STUDY CONSISTENCY
+          <div className="text-xs text-[var(--on-surface-dim)] font-medium">
+            Last 12 weeks
           </div>
-          <h3 className="font-display text-sm sm:text-base font-bold text-[var(--on-surface)] mt-0.5">
-            Your preparation momentum
+          <h3 className="font-display text-base font-bold text-[var(--on-surface)] mt-0.5 tracking-tight">
+            Study consistency
           </h3>
         </div>
         <div className="flex items-center gap-2 text-xs mono">

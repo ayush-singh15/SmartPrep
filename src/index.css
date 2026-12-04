@@ -3939,3 +3939,55 @@ aside {
     display: none !important;
   }
 }
+
+/* ============================================
+   UNSLOP REDLINE PASS (Credit: heydamir/unslop)
+   Quiet chrome, disciplined spacing & readable type
+   ============================================ */
+body {
+  line-height: 1.58;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+h1, h2, h3 {
+  letter-spacing: -0.025em;
+}
+
+/* Quiet chrome: keep eyebrows calm instead of shouty uppercase tracked pills */
+.sp-eyebrow {
+  text-transform: none !important;
+  letter-spacing: 0.01em !important;
+  font-size: 0.78rem !important;
+  font-weight: 600 !important;
+}
+
+/* Balanced vertical rhythm across workspace sections */
+.sp-home-section,
+.sp-home-split {
+  padding-top: 64px;
+  padding-bottom: 64px;
+}
+
+.sp-goals-header p,
+.sp-practice-overview p,
+.sp-practice-head p,
+.sp-home-lede {
+  line-height: 1.65;
+  max-width: 56ch;
+}
+
+/* Keep resting borders quiet so hover/active moments stand out cleanly */
+.sp-card {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 12px 32px -24px rgba(0, 0, 0, 0.58),
+    0 0 0 1px var(--border) !important;
+}
+
+.sp-card:hover {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 18px 40px -24px var(--primary-glow),
+    0 0 0 1px var(--border-bright) !important;
+}

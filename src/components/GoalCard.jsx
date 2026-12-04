@@ -23,14 +23,12 @@ export default function GoalCard({ goal }) {
   const isActive = progress?.goalId === goal.id
   const trackTheme = TRACK_COLORS[goal.id] || TRACK_COLORS['backend-developer']
 
-  function handleSelect() {
+  async function handleSelect() {
     sound.playPop()
     if (!isActive) {
-      if (window.confirm(`Switch your goal to ${goal.title}? Your learning roadmap will update accordingly.`)) {
-        sound.playSuccess()
-        selectGoal(goal.id)
-        navigate('/dashboard')
-      }
+      sound.playSuccess()
+      await selectGoal(goal.id)
+      navigate('/dashboard')
     } else {
       navigate('/roadmap')
     }
