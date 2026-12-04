@@ -7,8 +7,11 @@ import { validateBody } from '../middleware/validation.js'
 import { prisma } from '../lib/prisma.js'
 import { resetSchema } from '../lib/validators.js'
 import { successResponse, createErrorResponse, ErrorCodes, HttpStatus } from '../lib/api-response.js'
+import { requireRole } from '../middleware/auth.js'
 
 const router = Router()
+const MAX_AUDIT_LIMIT = 100
+const MAX_AUDIT_OFFSET = 100_000
 
 // ============================================
 // HEALTH CHECK (detailed)
@@ -39,7 +42,7 @@ router.get('/health', asyncHandler(async (_req: Request, res: Response) => {
 // RESET DEMO DATA (protected by env flag)
 // ============================================
 
-router.post('/reset', validateBody(resetSchema), asyncHandler(async (req: Request, res: Response) => {
+router.post('/reset', requireRole('ADMIN'), validateBody(resetSchema), asyncHandler(async (req: Request, res: Response) => {
   // Only allow in development or with explicit env flag
   if (process.env.NODE_ENV === 'production' && process.env.ALLOW_DEMO_RESET !== 'true') {
     res.status(HttpStatus.FORBIDDEN).json(
@@ -73,7 +76,7 @@ router.post('/reset', validateBody(resetSchema), asyncHandler(async (req: Reques
 // SYSTEM STATS (admin only)
 // ============================================
 
-router.get('/stats', asyncHandler(async (req: Request, res: Response) => {
+router.get('/stats', requireRole('ADMIN'), asyncHandler(async (req: Request, res: Response) => {
   // Check admin role
   if (req.user?.role !== 'ADMIN') {
     res.status(HttpStatus.FORBIDDEN).json(
@@ -122,7 +125,7 @@ router.get('/stats', asyncHandler(async (req: Request, res: Response) => {
 // AUDIT LOGS (admin only)
 // ============================================
 
-router.get('/audit-logs', asyncHandler(async (req: Request, res: Response) => {
+router.get('/audit-logs', requireRole('ADMIN'), asyncHandler(async (req: Request, res: Response) => {
   if (req.user?.role !== 'ADMIN') {
     res.status(HttpStatus.FORBIDDEN).json(
       createErrorResponse(ErrorCodes.INSUFFICIENT_ROLE, 'Admin access required', HttpStatus.FORBIDDEN)
@@ -130,7 +133,11 @@ router.get('/audit-logs', asyncHandler(async (req: Request, res: Response) => {
     return
   }
 
-  const { limit = '50', offset = '0', userId, action } = req.query
+  const { userId, action } = req.query
+  const parsedLimit = Number.parseInt(String(req.query.limit ?? '50'), 10)
+  const parsedOffset = Number.parseInt(String(req.query.offset ?? '0'), 10)
+  const limit = Number.isFinite(parsedLimit) ? Math.min(Math.max(parsedLimit, 1), MAX_AUDIT_LIMIT) : 50
+  const offset = Number.isFinite(parsedOffset) ? Math.min(Math.max(parsedOffset, 0), MAX_AUDIT_OFFSET) : 0
 
   const where: any = {}
   if (userId) where.userId = userId
@@ -140,8 +147,8 @@ router.get('/audit-logs', asyncHandler(async (req: Request, res: Response) => {
     prisma.auditLog.findMany({
       where,
       orderBy: { createdAt: 'desc' },
-      take: parseInt(limit as string),
-      skip: parseInt(offset as string),
+      take: limit,
+      skip: offset,
     }),
     prisma.auditLog.count({ where }),
   ])
@@ -150,8 +157,8 @@ router.get('/audit-logs', asyncHandler(async (req: Request, res: Response) => {
     logs,
     pagination: {
       total,
-      limit: parseInt(limit as string),
-      offset: parseInt(offset as string),
+      limit,
+      offset,
     },
   }))
 }))

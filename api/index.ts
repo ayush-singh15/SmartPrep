@@ -116,7 +116,7 @@ app.use('/api/auth', authLimiter, authRoutes)
 // ============================================
 
 app.use('/api/profile', authMiddleware, profileRoutes)
-app.use('/api/goals', authMiddleware, goalRoutes)
+app.use('/api/goals', optionalAuthMiddleware, goalRoutes)
 app.use('/api/roadmap', authMiddleware, roadmapRoutes)
 app.use('/api/progress', authMiddleware, progressRoutes)
 app.use('/api/practice', authMiddleware, practiceRoutes)
