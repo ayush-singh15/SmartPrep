@@ -3805,3 +3805,137 @@ html, body {
     height: 92px;
   }
 }
+
+/* ============================================
+   SPATIAL UI LAYER (visionOS-inspired Glass,
+   Specular Rim Lighting, Floating Dock & 3D Tilt)
+   ============================================ */
+.sp-card,
+.sp-home-preview,
+.sp-timeline-orbit,
+.sp-rank-card,
+.sp-leaderboard-list,
+.sp-earning-card,
+.sp-sheet,
+.sp-cmdk-panel {
+  background: color-mix(in srgb, var(--surface-low) 74%, transparent) !important;
+  backdrop-filter: blur(22px) saturate(165%);
+  -webkit-backdrop-filter: blur(22px) saturate(165%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.24),
+    0 20px 44px -26px rgba(0, 0, 0, 0.72),
+    0 0 0 1px color-mix(in srgb, var(--border) 90%, transparent);
+}
+
+.light .sp-card,
+.light .sp-home-preview,
+.light .sp-timeline-orbit,
+.light .sp-rank-card,
+.light .sp-leaderboard-list,
+.light .sp-earning-card,
+.light .sp-sheet,
+.light .sp-cmdk-panel {
+  background: rgba(255, 255, 255, 0.74) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    inset 0 -1px 0 rgba(15, 23, 42, 0.05),
+    0 18px 40px -24px rgba(15, 23, 42, 0.18),
+    0 0 0 1px var(--border);
+}
+
+/* Interactive 3D Spatial Tilt + Specular Pointer Glare (desktop fine pointer) */
+.sp-card,
+.sp-home-preview,
+.sp-timeline-orbit {
+  transform: perspective(1100px) rotateX(var(--sp-rx, 0deg)) rotateY(var(--sp-ry, 0deg));
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.sp-card::after,
+.sp-home-preview::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: var(--sp-glare-o, 0);
+  background: radial-gradient(
+    360px circle at var(--sp-mx, 50%) var(--sp-my, 20%),
+    rgba(255, 255, 255, 0.13),
+    transparent 62%
+  );
+  transition: opacity 0.25s ease;
+}
+
+.sp-card:hover {
+  border-color: var(--border-bright);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    0 24px 52px -24px var(--primary-glow),
+    0 0 0 1px var(--border-bright);
+}
+
+/* Floating Spatial Glass Dock (Mobile Bottom Navigation) */
+.sp-spatial-dock {
+  background: color-mix(in srgb, var(--surface-low) 78%, transparent);
+  backdrop-filter: blur(26px) saturate(180%);
+  -webkit-backdrop-filter: blur(26px) saturate(180%);
+  border: 1px solid color-mix(in srgb, var(--border-bright) 55%, rgba(255, 255, 255, 0.18));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 16px 40px -12px rgba(0, 0, 0, 0.65),
+    0 0 24px -10px var(--primary-glow);
+}
+
+.light .sp-spatial-dock {
+  background: rgba(255, 255, 255, 0.8);
+  border-color: rgba(255, 255, 255, 0.85);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 14px 36px -14px rgba(15, 23, 42, 0.24),
+    0 0 0 1px var(--border);
+}
+
+/* Spatial Frosted Navbar & Desktop Sidebar */
+header {
+  background: color-mix(in srgb, var(--surface) 72%, transparent) !important;
+  backdrop-filter: blur(24px) saturate(175%) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(175%) !important;
+  box-shadow:
+    inset 0 -1px 0 rgba(255, 255, 255, 0.08),
+    0 12px 32px -20px var(--primary-glow) !important;
+}
+
+aside {
+  background: color-mix(in srgb, var(--surface-low) 72%, transparent) !important;
+  backdrop-filter: blur(22px) saturate(165%) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(165%) !important;
+  box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.07) !important;
+}
+
+/* Spatial Glass Pills & Primary Buttons */
+.sp-btn-primary {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    0 8px 22px -8px var(--primary-glow);
+}
+
+.sp-btn-secondary {
+  background: color-mix(in srgb, var(--surface-mid) 72%, transparent);
+  backdrop-filter: blur(12px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sp-card,
+  .sp-home-preview,
+  .sp-timeline-orbit {
+    transform: none !important;
+  }
+  .sp-card::after,
+  .sp-home-preview::before {
+    display: none !important;
+  }
+}

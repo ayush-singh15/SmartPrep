@@ -5,6 +5,7 @@ import Sidebar from './components/Sidebar'
 import BottomNavigation from './components/BottomNavigation'
 import CommandPalette from './components/CommandPalette'
 import AvengerFXLayer from './components/AvengerFXLayer'
+import SpatialDepthLayer from './components/SpatialDepthLayer'
 import Dashboard from './pages/Dashboard'
 import Roadmap from './pages/Roadmap'
 import Goals from './pages/Goals'
@@ -37,6 +38,7 @@ export default function App() {
     return (
       <div className="min-h-screen bg-[var(--surface)] text-[var(--on-surface)] antialiased sp-page-enter">
         <AvengerFXLayer />
+        <SpatialDepthLayer />
         <Login />
       </div>
     )
@@ -49,6 +51,7 @@ export default function App() {
     return (
       <div className="min-h-screen bg-[var(--surface)] text-[var(--on-surface)] antialiased">
         <AvengerFXLayer />
+        <SpatialDepthLayer />
         <Navbar onOpenCommand={() => setCmdOpen(true)} />
         <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} />
         <main className="pt-16 sp-page-enter">
@@ -61,6 +64,7 @@ export default function App() {
   return (
     <div className="min-h-screen bg-[var(--surface)] text-[var(--on-surface)] flex flex-col antialiased selection:bg-emerald-500/20 selection:text-emerald-300">
       <AvengerFXLayer />
+      <SpatialDepthLayer />
       <Navbar onOpenCommand={() => setCmdOpen(true)} />
       <Sidebar />
       <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} />
