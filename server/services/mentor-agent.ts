@@ -46,7 +46,7 @@ const LLM_TIMEOUT_MS = 25_000
 
 export function getMentorProviderStatus() {
   if (process.env.GEMINI_API_KEY) {
-    return { configured: true, provider: 'gemini' as const, model: process.env.GEMINI_MODEL || 'gemini-2.5-flash' }
+    return { configured: true, provider: 'gemini' as const, model: process.env.GEMINI_MODEL || 'gemini-3.8-flash' }
   }
   if (process.env.OPENAI_API_KEY) {
     return { configured: true, provider: 'openai' as const, model: process.env.OPENAI_MODEL || 'gpt-4o-mini' }
@@ -127,7 +127,72 @@ async function fetchWithTimeout(url: string, init: RequestInit): Promise<Respons
   }
 }
 
-async function callGemini(systemPrompt: string, req: MentorRequest, model: string): Promise<string> {
+let cachedDiscoveredGeminiModel: { model: string; expiresAt: number } | null = null
+
+async function discoverActiveGeminiModel(apiKey: string): Promise<string | null> {
+  if (cachedDiscoveredGeminiModel && cachedDiscoveredGeminiModel.expiresAt > Date.now()) {
+    return cachedDiscoveredGeminiModel.model
+  }
+  const res = await fetchWithTimeout('https://generativelanguage.googleapis.com/v1beta/models', {
+    method: 'GET',
+    headers: { 'x-goog-api-key': apiKey },
+  })
+  if (!res.ok) return null
+  const data = (await res.json()) as {
+    models?: Array<{ name?: string; supportedGenerationMethods?: string[] }>
+  }
+  const candidates = (data.models || [])
+    .filter(
+      (m) =>
+        typeof m.name === 'string' &&
+        m.name.includes('gemini') &&
+        Array.isArray(m.supportedGenerationMethods) &&
+        m.supportedGenerationMethods.includes('generateContent')
+    )
+    .map((m) => m.name!.replace(/^models\//, ''))
+
+  const preferred =
+    candidates.find((n) => n.includes('flash') && !n.includes('tts') && !n.includes('image') && !n.includes('audio')) ||
+    candidates.find((n) => !n.includes('embedding') && !n.includes('imagen')) ||
+    null
+
+  if (preferred) {
+    cachedDiscoveredGeminiModel = { model: preferred, expiresAt: Date.now() + 60 * 60 * 1000 }
+  }
+  return preferred
+}
+
+async function callGeminiOnce(
+  apiKey: string,
+  model: string,
+  systemPrompt: string,
+  contents: Array<{ role: string; parts: Array<{ text: string }> }>
+): Promise<{ ok: true; text: string } | { ok: false; status: number }> {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`
+  const res = await fetchWithTimeout(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-goog-api-key': apiKey,
+    },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: systemPrompt }] },
+      contents,
+      generationConfig: { temperature: 0.4, maxOutputTokens: 1400 },
+    }),
+  })
+  if (!res.ok) return { ok: false, status: res.status }
+  const data = (await res.json()) as any
+  const text = data?.candidates?.[0]?.content?.parts?.map((p: any) => p.text || '').join('') || ''
+  if (!text.trim()) throw new Error('Empty Gemini response')
+  return { ok: true, text }
+}
+
+async function callGemini(
+  systemPrompt: string,
+  req: MentorRequest,
+  model: string
+): Promise<{ text: string; modelUsed: string }> {
   const apiKey = process.env.GEMINI_API_KEY!
   const contents = [
     ...(req.history || []).slice(-8).map((h) => ({
@@ -137,21 +202,28 @@ async function callGemini(systemPrompt: string, req: MentorRequest, model: strin
     { role: 'user', parts: [{ text: req.message }] },
   ]
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`
-  const res = await fetchWithTimeout(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: systemPrompt }] },
-      contents,
-      generationConfig: { temperature: 0.4, maxOutputTokens: 1400 },
-    }),
-  })
-  if (!res.ok) throw new Error(`Gemini API ${res.status}`)
-  const data = (await res.json()) as any
-  const text = data?.candidates?.[0]?.content?.parts?.map((p: any) => p.text || '').join('') || ''
-  if (!text.trim()) throw new Error('Empty Gemini response')
-  return text
+  const fallbackModels = Array.from(
+    new Set([model, 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-flash-latest'])
+  )
+
+  let lastStatus = 404
+  for (const candidate of fallbackModels) {
+    const attempt = await callGeminiOnce(apiKey, candidate, systemPrompt, contents)
+    if (attempt.ok) return { text: attempt.text, modelUsed: candidate }
+    lastStatus = attempt.status
+    if (attempt.status !== 404) {
+      throw new Error(`Gemini API ${attempt.status}`)
+    }
+  }
+
+  const discovered = await discoverActiveGeminiModel(apiKey)
+  if (discovered && !fallbackModels.includes(discovered)) {
+    const attempt = await callGeminiOnce(apiKey, discovered, systemPrompt, contents)
+    if (attempt.ok) return { text: attempt.text, modelUsed: discovered }
+    lastStatus = attempt.status
+  }
+
+  throw new Error(`Gemini API ${lastStatus}`)
 }
 
 async function callOpenAICompatible(
@@ -222,8 +294,11 @@ export async function runMentorAgent(req: MentorRequest): Promise<MentorResult> 
   if (status.configured) {
     try {
       let raw = ''
+      let modelUsed = status.model
       if (status.provider === 'gemini') {
-        raw = await callGemini(systemPrompt, req, status.model)
+        const geminiRes = await callGemini(systemPrompt, req, status.model)
+        raw = geminiRes.text
+        modelUsed = geminiRes.modelUsed
       } else if (status.provider === 'openai') {
         raw = await callOpenAICompatible(
           'https://api.openai.com/v1/chat/completions',
@@ -246,7 +321,7 @@ export async function runMentorAgent(req: MentorRequest): Promise<MentorResult> 
       return {
         reply: cleanText,
         provider: status.provider,
-        model: status.model,
+        model: modelUsed,
         mode: req.mode,
         suggestedPractice: suggestion,
       }
