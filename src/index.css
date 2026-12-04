@@ -4123,43 +4123,42 @@ body {
 
 .sp-liquid-blob {
   position: absolute;
-  border-radius: 44% 56% 52% 48% / 48% 42% 58% 52%;
-  filter: blur(110px);
-  opacity: 0.18;
-  will-change: transform, border-radius;
-  transition: background 0.85s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.55s ease;
+  border-radius: 50%;
+  opacity: 0.22;
+  will-change: transform;
+  contain: strict;
+  transition: background 0.6s ease, opacity 0.45s ease;
 }
 
 .sp-liquid-backdrop.is-light .sp-liquid-blob {
-  opacity: 0.12;
-  filter: blur(110px);
+  opacity: 0.14;
 }
 
 .sp-liquid-blob-1 {
-  width: min(68vw, 660px);
-  height: min(68vw, 660px);
-  top: -16%;
-  left: -12%;
-  background: radial-gradient(circle at 35% 35%, var(--liq-1, #22c55e), transparent 72%);
-  animation: sp-liquid-flow-1 22s ease-in-out infinite alternate;
+  width: min(76vw, 760px);
+  height: min(76vw, 760px);
+  top: -20%;
+  left: -16%;
+  background: radial-gradient(circle at center, var(--liq-1, #22c55e) 0%, color-mix(in srgb, var(--liq-1, #22c55e) 30%, transparent) 38%, transparent 70%);
+  animation: sp-liquid-flow-1 26s ease-in-out infinite alternate;
 }
 
 .sp-liquid-blob-2 {
-  width: min(62vw, 600px);
-  height: min(62vw, 600px);
-  top: 18%;
-  right: -14%;
-  background: radial-gradient(circle at 60% 40%, var(--liq-2, #eab308), transparent 72%);
-  animation: sp-liquid-flow-2 26s ease-in-out infinite alternate;
+  width: min(70vw, 680px);
+  height: min(70vw, 680px);
+  top: 14%;
+  right: -18%;
+  background: radial-gradient(circle at center, var(--liq-2, #eab308) 0%, color-mix(in srgb, var(--liq-2, #eab308) 28%, transparent) 38%, transparent 70%);
+  animation: sp-liquid-flow-2 30s ease-in-out infinite alternate;
 }
 
 .sp-liquid-blob-3 {
-  width: min(70vw, 680px);
-  height: min(56vw, 520px);
-  bottom: -20%;
-  left: 18%;
-  background: radial-gradient(circle at 50% 60%, var(--liq-3, #2dd4bf), transparent 72%);
-  animation: sp-liquid-flow-3 24s ease-in-out infinite alternate;
+  width: min(74vw, 720px);
+  height: min(62vw, 580px);
+  bottom: -24%;
+  left: 14%;
+  background: radial-gradient(circle at center, var(--liq-3, #2dd4bf) 0%, color-mix(in srgb, var(--liq-3, #2dd4bf) 26%, transparent) 38%, transparent 70%);
+  animation: sp-liquid-flow-3 28s ease-in-out infinite alternate;
 }
 
 .sp-liquid-sheen {
@@ -4184,49 +4183,60 @@ body {
 .sp-liquid-panther   { --liq-1: #9333ea; --liq-2: #e879f9; --liq-3: #4f46e5; }
 
 @keyframes sp-liquid-flow-1 {
-  0%   { transform: translate3d(0, 0, 0) scale(1) rotate(0deg); border-radius: 44% 56% 52% 48% / 48% 42% 58% 52%; }
-  50%  { transform: translate3d(8%, 10%, 0) scale(1.12) rotate(16deg); border-radius: 58% 42% 44% 56% / 40% 60% 42% 58%; }
-  100% { transform: translate3d(14%, 4%, 0) scale(0.96) rotate(-12deg); border-radius: 48% 52% 60% 40% / 55% 45% 52% 48%; }
+  0%   { transform: translate3d(0, 0, 0) scale(1); }
+  100% { transform: translate3d(8%, 6%, 0) scale(1.06); }
 }
 
 @keyframes sp-liquid-flow-2 {
-  0%   { transform: translate3d(0, 0, 0) scale(1) rotate(0deg); border-radius: 52% 48% 44% 56% / 52% 58% 42% 48%; }
-  50%  { transform: translate3d(-10%, 8%, 0) scale(1.1) rotate(-18deg); border-radius: 42% 58% 54% 46% / 60% 40% 56% 44%; }
-  100% { transform: translate3d(-6%, -8%, 0) scale(0.94) rotate(14deg); border-radius: 56% 44% 46% 54% / 44% 56% 48% 52%; }
+  0%   { transform: translate3d(0, 0, 0) scale(1); }
+  100% { transform: translate3d(-7%, 5%, 0) scale(1.05); }
 }
 
 @keyframes sp-liquid-flow-3 {
-  0%   { transform: translate3d(0, 0, 0) scale(1); border-radius: 50% 50% 44% 56% / 56% 44% 50% 50%; }
-  50%  { transform: translate3d(7%, -10%, 0) scale(1.14); border-radius: 40% 60% 56% 44% / 46% 54% 42% 58%; }
-  100% { transform: translate3d(-9%, -4%, 0) scale(0.95); border-radius: 58% 42% 48% 52% / 52% 48% 58% 42%; }
+  0%   { transform: translate3d(0, 0, 0) scale(1); }
+  100% { transform: translate3d(5%, -6%, 0) scale(1.07); }
 }
 
-@media (prefers-reduced-motion: reduce) {
+@media (prefers-reduced-motion: reduce), (max-width: 767px) {
   .sp-liquid-blob {
     animation: none !important;
+    will-change: auto;
   }
 }
 
-/* Adaptive Spatial Glass Panels & Portaled Sheets */
+:root[data-effective-view="mobile"] .sp-liquid-blob {
+  animation: none !important;
+  will-change: auto;
+}
+
+/* Adaptive Spatial Glass Panels (zero per-card backdrop blur overdraw for 60fps mobile & desktop) */
 .sp-card,
 .sp-home-preview,
-.sp-timeline-orbit,
-.sp-spatial-sheet {
-  background: color-mix(in srgb, var(--surface-low) 66%, color-mix(in srgb, var(--primary) 7%, transparent)) !important;
-  backdrop-filter: blur(26px) saturate(175%);
-  -webkit-backdrop-filter: blur(26px) saturate(175%);
+.sp-timeline-orbit {
+  background: color-mix(in srgb, var(--surface-low) 90%, color-mix(in srgb, var(--primary) 7%, transparent)) !important;
+  contain: layout style;
   transition:
-    background-color 0.45s cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 0.3s ease,
-    box-shadow 0.3s ease,
-    transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+    background-color 0.25s ease,
+    border-color 0.2s ease,
+    box-shadow 0.2s ease,
+    transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.sp-spatial-sheet {
+  background: color-mix(in srgb, var(--surface-low) 84%, color-mix(in srgb, var(--primary) 7%, transparent)) !important;
+  backdrop-filter: blur(16px) saturate(150%);
+  -webkit-backdrop-filter: blur(16px) saturate(150%);
+  transition:
+    background-color 0.25s ease,
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
 }
 
 .light .sp-card,
 .light .sp-home-preview,
 .light .sp-timeline-orbit,
 .light .sp-spatial-sheet {
-  background: color-mix(in srgb, rgba(255, 255, 255, 0.82) 94%, var(--primary) 6%) !important;
+  background: color-mix(in srgb, rgba(255, 255, 255, 0.92) 94%, var(--primary) 6%) !important;
 }
 
 /* Tactile Touch Sensitivity — hero-tinted press response on phones & desktop */

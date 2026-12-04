@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import Navbar from './components/Navbar'
 import Sidebar from './components/Sidebar'
@@ -7,17 +7,29 @@ import CommandPalette from './components/CommandPalette'
 import AvengerFXLayer from './components/AvengerFXLayer'
 import SpatialDepthLayer from './components/SpatialDepthLayer'
 import ThemeBackdrop from './components/ThemeBackdrop'
-import Dashboard from './pages/Dashboard'
-import Roadmap from './pages/Roadmap'
-import Goals from './pages/Goals'
-import Assistant from './pages/Assistant'
-import Practice from './pages/Practice'
-import Leaderboard from './pages/Leaderboard'
-import HowItWorks from './pages/HowItWorks'
-import Profile from './pages/Profile'
-import Landing from './pages/Landing'
-import Login from './pages/Login'
 import { useApp } from './hooks/AppContext'
+
+const Dashboard = lazy(() => import('./pages/Dashboard'))
+const Roadmap = lazy(() => import('./pages/Roadmap'))
+const Goals = lazy(() => import('./pages/Goals'))
+const Assistant = lazy(() => import('./pages/Assistant'))
+const Practice = lazy(() => import('./pages/Practice'))
+const Leaderboard = lazy(() => import('./pages/Leaderboard'))
+const HowItWorks = lazy(() => import('./pages/HowItWorks'))
+const Profile = lazy(() => import('./pages/Profile'))
+const Landing = lazy(() => import('./pages/Landing'))
+const Login = lazy(() => import('./pages/Login'))
+
+function PageFallback() {
+  return (
+    <div className="w-full py-16 flex items-center justify-center">
+      <div className="flex items-center gap-2.5 text-xs text-[var(--on-surface-dim)]">
+        <span className="w-2 h-2 rounded-full bg-[var(--primary)] animate-pulse" />
+        <span>Loading view...</span>
+      </div>
+    </div>
+  )
+}
 
 export default function App() {
   const location = useLocation()
@@ -42,7 +54,9 @@ export default function App() {
         <AvengerFXLayer />
         <SpatialDepthLayer />
         <div className="relative z-10">
-          <Login />
+          <Suspense fallback={<PageFallback />}>
+            <Login />
+          </Suspense>
         </div>
       </div>
     )
@@ -60,7 +74,9 @@ export default function App() {
         <Navbar onOpenCommand={() => setCmdOpen(true)} />
         <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} />
         <main className="relative z-10 pt-16 sp-page-enter">
-          <Landing />
+          <Suspense fallback={<PageFallback />}>
+            <Landing />
+          </Suspense>
         </main>
       </div>
     )
@@ -76,17 +92,19 @@ export default function App() {
       <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} />
       <main className="relative z-10 flex-1 w-full pt-16 pb-24 lg:pb-12 lg:pl-60 overflow-x-hidden">
         <div key={location.pathname} className="w-full max-w-6xl mx-auto px-4 py-5 sm:px-8 sm:py-8 sp-page-enter">
-          <Routes>
-            <Route path="/dashboard" element={<Dashboard />} />
-            <Route path="/roadmap" element={<Roadmap />} />
-            <Route path="/goals" element={<Goals />} />
-            <Route path="/assistant" element={<Assistant />} />
-            <Route path="/practice" element={<Practice />} />
-            <Route path="/leaderboard" element={<Leaderboard />} />
-            <Route path="/how-it-works" element={<HowItWorks />} />
-            <Route path="/profile" element={<Profile />} />
-            <Route path="*" element={<Navigate to="/dashboard" replace />} />
-          </Routes>
+          <Suspense fallback={<PageFallback />}>
+            <Routes>
+              <Route path="/dashboard" element={<Dashboard />} />
+              <Route path="/roadmap" element={<Roadmap />} />
+              <Route path="/goals" element={<Goals />} />
+              <Route path="/assistant" element={<Assistant />} />
+              <Route path="/practice" element={<Practice />} />
+              <Route path="/leaderboard" element={<Leaderboard />} />
+              <Route path="/how-it-works" element={<HowItWorks />} />
+              <Route path="/profile" element={<Profile />} />
+              <Route path="*" element={<Navigate to="/dashboard" replace />} />
+            </Routes>
+          </Suspense>
         </div>
       </main>
       <BottomNavigation />
