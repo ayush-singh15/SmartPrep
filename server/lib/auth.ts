@@ -3,6 +3,7 @@
 
 import { SignJWT, jwtVerify } from 'jose'
 import bcrypt from 'bcryptjs'
+import crypto from 'crypto'
 import type { Request, Response } from 'express'
 
 // ============================================
@@ -47,6 +48,7 @@ export interface TokenPayload {
 export async function createAccessToken(payload: TokenPayload): Promise<string> {
   return new SignJWT({ ...payload })
     .setProtectedHeader({ alg: 'HS256' })
+    .setJti(crypto.randomUUID())
     .setIssuedAt()
     .setIssuer('smartprep')
     .setAudience('smartprep-client')
@@ -57,6 +59,7 @@ export async function createAccessToken(payload: TokenPayload): Promise<string> 
 export async function createRefreshToken(payload: TokenPayload): Promise<string> {
   return new SignJWT({ ...payload, type: 'refresh' })
     .setProtectedHeader({ alg: 'HS256' })
+    .setJti(crypto.randomUUID())
     .setIssuedAt()
     .setIssuer('smartprep')
     .setAudience('smartprep-client')
