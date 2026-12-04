@@ -3898,21 +3898,19 @@ html, body {
     0 0 0 1px var(--border);
 }
 
-/* Spatial Frosted Navbar & Desktop Sidebar */
-header {
-  background: color-mix(in srgb, var(--surface) 72%, transparent) !important;
-  backdrop-filter: blur(24px) saturate(175%) !important;
-  -webkit-backdrop-filter: blur(24px) saturate(175%) !important;
-  box-shadow:
-    inset 0 -1px 0 rgba(255, 255, 255, 0.08),
-    0 12px 32px -20px var(--primary-glow) !important;
+/* Spatial Frosted Top Navbar ONLY (never page <header> blocks like .sp-goals-header!) */
+header.fixed {
+  background: color-mix(in srgb, var(--surface) 78%, transparent) !important;
+  backdrop-filter: blur(22px) saturate(150%) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(150%) !important;
+  box-shadow: inset 0 -1px 0 var(--border) !important;
 }
 
-aside {
-  background: color-mix(in srgb, var(--surface-low) 72%, transparent) !important;
-  backdrop-filter: blur(22px) saturate(165%) !important;
-  -webkit-backdrop-filter: blur(22px) saturate(165%) !important;
-  box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.07) !important;
+aside.fixed {
+  background: color-mix(in srgb, var(--surface-low) 78%, transparent) !important;
+  backdrop-filter: blur(20px) saturate(145%) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(145%) !important;
+  box-shadow: inset -1px 0 0 var(--border) !important;
 }
 
 /* Spatial Glass Pills & Primary Buttons */
@@ -4077,15 +4075,15 @@ body {
 .sp-liquid-blob {
   position: absolute;
   border-radius: 44% 56% 52% 48% / 48% 42% 58% 52%;
-  filter: blur(78px);
-  opacity: 0.48;
+  filter: blur(110px);
+  opacity: 0.18;
   will-change: transform, border-radius;
   transition: background 0.85s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.55s ease;
 }
 
 .sp-liquid-backdrop.is-light .sp-liquid-blob {
-  opacity: 0.22;
-  filter: blur(88px);
+  opacity: 0.12;
+  filter: blur(110px);
 }
 
 .sp-liquid-blob-1 {
@@ -4213,5 +4211,81 @@ button:active:not(:disabled) {
   .sp-card:active,
   button:active:not(:disabled) {
     transform: none;
+  }
+}
+
+/* ============================================
+   HUMAN-CRAFTED STUDIO POLISH (ANTI-AI-SLOP)
+   Solid high-contrast CTAs, clean spacing, zero clipping
+   ============================================ */
+
+/* Replace muddy 2-color rainbow buttons with crisp solid studio CTAs */
+.sp-btn-primary {
+  background: var(--primary) !important;
+  color: #ffffff !important;
+  border: 1px solid color-mix(in srgb, var(--primary) 75%, #ffffff 25%);
+  border-radius: 10px;
+  font-weight: 600;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    0 2px 8px -2px rgba(0, 0, 0, 0.4) !important;
+}
+
+.sp-btn-primary:hover {
+  background: var(--primary-hover) !important;
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    0 8px 20px -8px var(--primary-glow) !important;
+}
+
+.sp-btn-primary::after {
+  display: none !important;
+}
+
+/* Guarantee page <header> blocks sit on calm open space (never dark navbar boxes) */
+.sp-goals-header,
+.sp-leaderboard-head,
+.sp-practice-overview {
+  background: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+
+/* Generous, zero-clipping Practice 2-column grid */
+.sp-practice-page {
+  max-width: 100%;
+}
+.sp-practice-layout {
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 28px;
+  max-width: 100%;
+}
+.sp-practice-board {
+  min-width: 0;
+  max-width: none;
+  margin: 0;
+  padding: 6px 0 40px;
+}
+
+/* Quiet, structured Daily Recommendation card */
+.sp-daily-card {
+  background: color-mix(in srgb, var(--surface-low) 78%, transparent) !important;
+  border: 1px solid var(--border) !important;
+  border-left: 3px solid var(--primary) !important;
+}
+.sp-daily-card::before {
+  display: none !important;
+}
+
+.sp-goals-grid {
+  gap: 18px !important;
+}
+
+@media (max-width: 1024px) {
+  .sp-practice-layout {
+    grid-template-columns: 1fr;
+    gap: 20px;
   }
 }

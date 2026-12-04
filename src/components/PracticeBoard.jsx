@@ -212,7 +212,16 @@ export default function PracticeBoard() {
 
   return <div className="sp-practice-layout">
     <main className="sp-practice-board">
-      <div className="sp-practice-head"><div><span className="sp-eyebrow">Daily problem solving</span><h1>Practice with purpose.</h1><p>Follow a topic-based sheet, explain your approach, and build evidence of progress one problem at a time.</p></div><button className="sp-btn-primary" onClick={() => setShowForm(value => !value)}><span className="material-symbols-outlined">add</span> Add question</button></div>
+      <div className="flex items-center justify-between gap-3 flex-wrap mb-4">
+        <div>
+          <h2 className="font-display text-lg font-bold text-[var(--on-surface)] tracking-tight m-0">Your practice queue</h2>
+          <p className="text-xs text-[var(--on-surface-dim)] mt-0.5 m-0">Pick from the {goalTitle} sheet or add your own problem to track.</p>
+        </div>
+        <button className="sp-btn-primary inline-flex items-center gap-1.5 px-4 py-2 text-xs shrink-0" onClick={() => setShowForm(value => !value)}>
+          <span className="material-symbols-outlined text-[17px]">add</span>
+          <span>Add question</span>
+        </button>
+      </div>
       <div className="sp-daily-card">
         <div>
           <span className="sp-eyebrow">Today’s recommendation</span>

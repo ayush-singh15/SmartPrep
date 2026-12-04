@@ -29,10 +29,10 @@ export default function Sidebar() {
                 sound.playPop()
                 navigate(item.path)
               }}
-              className={`flex items-center gap-3 px-3 py-2.5 rounded-md text-left text-sm font-medium transition-all ${
+              className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-left text-[13px] font-medium transition-all ${
                 active
-                  ? 'border-l-2 border-[var(--primary)] bg-[var(--primary-bg)] text-[var(--primary)] font-semibold shadow-sm'
-                  : 'text-[var(--on-surface-dim)] hover:text-[var(--on-surface)] hover:bg-[var(--surface-mid)]'
+                  ? 'border-l-2 border-[var(--primary)] bg-white/[0.06] text-[var(--on-surface)] font-semibold'
+                  : 'text-[var(--on-surface-dim)] hover:text-[var(--on-surface)] hover:bg-white/[0.04]'
               }`}
             >
               <span className="material-symbols-outlined text-[19px]">{item.icon}</span>

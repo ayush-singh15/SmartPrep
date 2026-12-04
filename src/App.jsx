@@ -75,7 +75,7 @@ export default function App() {
       <Sidebar />
       <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} />
       <main className="relative z-10 flex-1 w-full pt-16 pb-24 lg:pb-12 lg:pl-60 overflow-x-hidden">
-        <div key={location.pathname} className="w-full max-w-4xl mx-auto px-4 py-4 sm:px-6 sm:py-6 sp-page-enter">
+        <div key={location.pathname} className="w-full max-w-6xl mx-auto px-4 py-5 sm:px-8 sm:py-8 sp-page-enter">
           <Routes>
             <Route path="/dashboard" element={<Dashboard />} />
             <Route path="/roadmap" element={<Roadmap />} />
