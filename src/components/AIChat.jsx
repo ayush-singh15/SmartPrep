@@ -207,15 +207,21 @@ export default function AIChat() {
       } else {
         throw new Error(json?.message || 'Fallback')
       }
-    } catch {
-      const reply = getAIResponse(clean, progress || {}, profile || {}, practice || [], attempts || [])
+    } catch (err) {
+      const status = err?.status
+      const reply =
+        status === 401
+          ? '**Your session has expired.** Please click **Sign Out** (bottom-left) and **Sign In** again to reconnect to the live AI Mentor.'
+          : status === 429
+            ? '**Rate limit reached.** Please wait a moment and try your question again.'
+            : getAIResponse(clean, progress || {}, profile || {}, practice || [], attempts || [])
       setMessages((m) => [
         ...m,
         {
           id: Date.now() + 1,
           role: 'assistant',
           text: reply,
-          provider: 'local-fallback',
+          provider: status === 401 || status === 429 ? 'auth-notice' : 'local-fallback',
           time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         },
       ])

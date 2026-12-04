@@ -239,12 +239,39 @@ class ApiClient {
     this.baseUrl = baseUrl
   }
 
+  private getStoredAccessToken(): string | null {
+    try {
+      const raw = localStorage.getItem('smartprep_auth')
+      if (!raw) return null
+      const parsed = JSON.parse(raw)
+      return typeof parsed?.token === 'string' && parsed.token && parsed.token !== 'dev-offline-preview-token'
+        ? parsed.token
+        : null
+    } catch {
+      return null
+    }
+  }
+
+  private updateStoredAccessToken(accessToken?: string) {
+    if (!accessToken) return
+    try {
+      const raw = localStorage.getItem('smartprep_auth')
+      if (!raw) return
+      const parsed = JSON.parse(raw)
+      localStorage.setItem('smartprep_auth', JSON.stringify({ ...parsed, token: accessToken }))
+    } catch {
+      // Ignore storage write errors
+    }
+  }
+
   private async request<T>(endpoint: string, options: RequestInit = {}, allowRefresh = true): Promise<ApiResponse<T>> {
     const url = `${this.baseUrl}${endpoint}`
+    const storedToken = !endpoint.startsWith('/auth/') ? this.getStoredAccessToken() : null
 
     const config: RequestInit = {
       headers: {
         'Content-Type': 'application/json',
+        ...(storedToken ? { Authorization: `Bearer ${storedToken}` } : {}),
         ...options.headers,
       },
       credentials: 'include', // Important for cookies
@@ -268,7 +295,12 @@ class ApiClient {
           if (!this.refreshPromise) {
             this.refreshPromise = this.request<{ user: User; accessToken: string }>('/auth/refresh', {
               method: 'POST',
-            }, false).finally(() => {
+            }, false).then((refreshed) => {
+              if (refreshed?.data?.accessToken) {
+                this.updateStoredAccessToken(refreshed.data.accessToken)
+              }
+              return refreshed
+            }).finally(() => {
               this.refreshPromise = null
             })
           }
