@@ -6,6 +6,7 @@ import BottomNavigation from './components/BottomNavigation'
 import CommandPalette from './components/CommandPalette'
 import AvengerFXLayer from './components/AvengerFXLayer'
 import SpatialDepthLayer from './components/SpatialDepthLayer'
+import ThemeBackdrop from './components/ThemeBackdrop'
 import Dashboard from './pages/Dashboard'
 import Roadmap from './pages/Roadmap'
 import Goals from './pages/Goals'
@@ -36,10 +37,13 @@ export default function App() {
 
   if (location.pathname === '/login') {
     return (
-      <div className="min-h-screen bg-[var(--surface)] text-[var(--on-surface)] antialiased sp-page-enter">
+      <div className="relative min-h-screen text-[var(--on-surface)] antialiased sp-page-enter">
+        <ThemeBackdrop />
         <AvengerFXLayer />
         <SpatialDepthLayer />
-        <Login />
+        <div className="relative z-10">
+          <Login />
+        </div>
       </div>
     )
   }
@@ -49,12 +53,13 @@ export default function App() {
   const publicHome = location.pathname === '/'
   if (publicHome) {
     return (
-      <div className="min-h-screen bg-[var(--surface)] text-[var(--on-surface)] antialiased">
+      <div className="relative min-h-screen text-[var(--on-surface)] antialiased">
+        <ThemeBackdrop />
         <AvengerFXLayer />
         <SpatialDepthLayer />
         <Navbar onOpenCommand={() => setCmdOpen(true)} />
         <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} />
-        <main className="pt-16 sp-page-enter">
+        <main className="relative z-10 pt-16 sp-page-enter">
           <Landing />
         </main>
       </div>
@@ -62,13 +67,14 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[var(--surface)] text-[var(--on-surface)] flex flex-col antialiased selection:bg-emerald-500/20 selection:text-emerald-300">
+    <div className="relative min-h-screen text-[var(--on-surface)] flex flex-col antialiased selection:bg-emerald-500/20 selection:text-emerald-300">
+      <ThemeBackdrop />
       <AvengerFXLayer />
       <SpatialDepthLayer />
       <Navbar onOpenCommand={() => setCmdOpen(true)} />
       <Sidebar />
       <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} />
-      <main className="flex-1 w-full pt-16 pb-24 lg:pb-12 lg:pl-60 overflow-x-hidden">
+      <main className="relative z-10 flex-1 w-full pt-16 pb-24 lg:pb-12 lg:pl-60 overflow-x-hidden">
         <div key={location.pathname} className="w-full max-w-4xl mx-auto px-4 py-4 sm:px-6 sm:py-6 sp-page-enter">
           <Routes>
             <Route path="/dashboard" element={<Dashboard />} />

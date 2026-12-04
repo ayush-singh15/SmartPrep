@@ -3997,65 +3997,167 @@ h1, h2, h3 {
    + THEME-ADAPTIVE TRANSITIONS & TOUCH SENSITIVITY
    ============================================ */
 
-/* Lift dark backgrounds from pitch black to luminous deep twilight slates */
-:root {
-  --surface: #122119;
-  --surface-low: #182c22;
-  --surface-mid: #20392c;
-  --surface-high: #284737;
-  --surface-highest: #335946;
+/* Lift dark backgrounds ONLY in dark mode (:not(.light)) so Loki & all hero Light Modes work 100% cleanly */
+:root:not(.light) {
+  --surface: #12221a;
+  --surface-low: #182e23;
+  --surface-mid: #203b2e;
+  --surface-high: #294a3a;
+  --surface-highest: #345d49;
 }
-:root[data-hero="spiderman"] {
-  --surface: #1d141c;
-  --surface-low: #271b26;
-  --surface-mid: #322231;
-  --surface-high: #3f2b3e;
+:root:not(.light)[data-hero="spiderman"] {
+  --surface: #1f1520;
+  --surface-low: #2a1c2c;
+  --surface-mid: #362438;
+  --surface-high: #442e47;
 }
-:root[data-hero="ironman"] {
-  --surface: #211713;
-  --surface-low: #2c1f1a;
-  --surface-mid: #382821;
-  --surface-high: #47332a;
+:root:not(.light)[data-hero="ironman"] {
+  --surface: #231814;
+  --surface-low: #2f201b;
+  --surface-mid: #3c2a23;
+  --surface-high: #4c352c;
 }
-:root[data-hero="thor"] {
-  --surface: #121c30;
-  --surface-low: #192742;
-  --surface-mid: #213457;
-  --surface-high: #2b426e;
+:root:not(.light)[data-hero="thor"] {
+  --surface: #131e36;
+  --surface-low: #1a2a4a;
+  --surface-mid: #233761;
+  --surface-high: #2d467a;
 }
-:root[data-hero="doom"] {
-  --surface: #161e1c;
-  --surface-low: #1e2926;
-  --surface-mid: #273532;
-  --surface-high: #324440;
+:root:not(.light)[data-hero="doom"] {
+  --surface: #16201e;
+  --surface-low: #1f2d2a;
+  --surface-mid: #283a36;
+  --surface-high: #334a45;
 }
-:root[data-hero="captain"] {
-  --surface: #131e33;
-  --surface-low: #1a2945;
-  --surface-mid: #233659;
-  --surface-high: #2d4570;
+:root:not(.light)[data-hero="captain"] {
+  --surface: #142038;
+  --surface-low: #1c2c4c;
+  --surface-mid: #253a63;
+  --surface-high: #2f497d;
 }
-:root[data-hero="panther"] {
-  --surface: #1a142b;
-  --surface-low: #231b3a;
-  --surface-mid: #2e244c;
-  --surface-high: #3b2e61;
+:root:not(.light)[data-hero="panther"] {
+  --surface: #1c1530;
+  --surface-low: #261d40;
+  --surface-mid: #322654;
+  --surface-high: #40316b;
 }
 
-/* Luminous hero-tinted ambient mesh behind spatial glass */
+/* Explicit Loki Light Mode guard — crisp bright sage-ivory */
+:root.light,
+:root.light[data-hero="loki"] {
+  --surface: #f4faf6;
+  --surface-low: #ffffff;
+  --surface-mid: #e6f2ea;
+  --surface-high: #d5e8dc;
+  --surface-highest: #bdd9c7;
+  --on-surface: #0d1f15;
+  --on-surface-dim: #456352;
+}
+
 body {
-  transition: background-color 0.5s cubic-bezier(0.22, 1, 0.36, 1), color 0.35s ease;
-  background-image:
-    radial-gradient(760px circle at 14% 6%, color-mix(in srgb, var(--primary) 22%, transparent) 0%, transparent 58%),
-    radial-gradient(640px circle at 88% 14%, color-mix(in srgb, var(--tertiary) 18%, transparent) 0%, transparent 56%),
-    radial-gradient(620px circle at 50% 96%, color-mix(in srgb, var(--warning) 14%, transparent) 0%, transparent 58%);
+  background-color: var(--surface);
+  background-image: none;
+  transition: background-color 0.65s cubic-bezier(0.22, 1, 0.36, 1), color 0.35s ease;
 }
 
-.light body,
-body:has(.light) {
-  background-image:
-    radial-gradient(720px circle at 14% 6%, color-mix(in srgb, var(--primary) 10%, transparent) 0%, transparent 58%),
-    radial-gradient(600px circle at 88% 14%, color-mix(in srgb, var(--tertiary) 9%, transparent) 0%, transparent 56%);
+/* ============================================
+   LIVING LIQUID THEME BACKDROP (GPU-accelerated)
+   Smooth liquid morphing & per-hero aurora worlds
+   ============================================ */
+.sp-liquid-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  background-color: var(--surface);
+  transition: background-color 0.75s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sp-liquid-blob {
+  position: absolute;
+  border-radius: 44% 56% 52% 48% / 48% 42% 58% 52%;
+  filter: blur(78px);
+  opacity: 0.48;
+  will-change: transform, border-radius;
+  transition: background 0.85s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.55s ease;
+}
+
+.sp-liquid-backdrop.is-light .sp-liquid-blob {
+  opacity: 0.22;
+  filter: blur(88px);
+}
+
+.sp-liquid-blob-1 {
+  width: min(68vw, 660px);
+  height: min(68vw, 660px);
+  top: -16%;
+  left: -12%;
+  background: radial-gradient(circle at 35% 35%, var(--liq-1, #22c55e), transparent 72%);
+  animation: sp-liquid-flow-1 22s ease-in-out infinite alternate;
+}
+
+.sp-liquid-blob-2 {
+  width: min(62vw, 600px);
+  height: min(62vw, 600px);
+  top: 18%;
+  right: -14%;
+  background: radial-gradient(circle at 60% 40%, var(--liq-2, #eab308), transparent 72%);
+  animation: sp-liquid-flow-2 26s ease-in-out infinite alternate;
+}
+
+.sp-liquid-blob-3 {
+  width: min(70vw, 680px);
+  height: min(56vw, 520px);
+  bottom: -20%;
+  left: 18%;
+  background: radial-gradient(circle at 50% 60%, var(--liq-3, #2dd4bf), transparent 72%);
+  animation: sp-liquid-flow-3 24s ease-in-out infinite alternate;
+}
+
+.sp-liquid-sheen {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--liq-1, #22c55e) 8%, transparent) 0%,
+    transparent 45%,
+    color-mix(in srgb, var(--liq-2, #eab308) 7%, transparent) 100%
+  );
+  transition: background 0.8s ease;
+}
+
+/* Per-Hero Living Liquid Palettes */
+.sp-liquid-loki      { --liq-1: #22c55e; --liq-2: #eab308; --liq-3: #14b8a6; }
+.sp-liquid-spiderman { --liq-1: #ef4444; --liq-2: #2563eb; --liq-3: #e11d48; }
+.sp-liquid-ironman   { --liq-1: #dc2626; --liq-2: #f59e0b; --liq-3: #38bdf8; }
+.sp-liquid-thor      { --liq-1: #38bdf8; --liq-2: #6366f1; --liq-3: #a855f7; }
+.sp-liquid-doom      { --liq-1: #10b981; --liq-2: #d4af37; --liq-3: #0f766e; }
+.sp-liquid-captain   { --liq-1: #2563eb; --liq-2: #ef4444; --liq-3: #60a5fa; }
+.sp-liquid-panther   { --liq-1: #9333ea; --liq-2: #e879f9; --liq-3: #4f46e5; }
+
+@keyframes sp-liquid-flow-1 {
+  0%   { transform: translate3d(0, 0, 0) scale(1) rotate(0deg); border-radius: 44% 56% 52% 48% / 48% 42% 58% 52%; }
+  50%  { transform: translate3d(8%, 10%, 0) scale(1.12) rotate(16deg); border-radius: 58% 42% 44% 56% / 40% 60% 42% 58%; }
+  100% { transform: translate3d(14%, 4%, 0) scale(0.96) rotate(-12deg); border-radius: 48% 52% 60% 40% / 55% 45% 52% 48%; }
+}
+
+@keyframes sp-liquid-flow-2 {
+  0%   { transform: translate3d(0, 0, 0) scale(1) rotate(0deg); border-radius: 52% 48% 44% 56% / 52% 58% 42% 48%; }
+  50%  { transform: translate3d(-10%, 8%, 0) scale(1.1) rotate(-18deg); border-radius: 42% 58% 54% 46% / 60% 40% 56% 44%; }
+  100% { transform: translate3d(-6%, -8%, 0) scale(0.94) rotate(14deg); border-radius: 56% 44% 46% 54% / 44% 56% 48% 52%; }
+}
+
+@keyframes sp-liquid-flow-3 {
+  0%   { transform: translate3d(0, 0, 0) scale(1); border-radius: 50% 50% 44% 56% / 56% 44% 50% 50%; }
+  50%  { transform: translate3d(7%, -10%, 0) scale(1.14); border-radius: 40% 60% 56% 44% / 46% 54% 42% 58%; }
+  100% { transform: translate3d(-9%, -4%, 0) scale(0.95); border-radius: 58% 42% 48% 52% / 52% 48% 58% 42%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sp-liquid-blob {
+    animation: none !important;
+  }
 }
 
 /* Adaptive Spatial Glass Panels & Portaled Sheets */
