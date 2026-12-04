@@ -22,10 +22,10 @@ export default function Navbar({ onOpenCommand } = {}) {
     return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc) }
   }, [menuOpen])
 
-  function handleSignOut() {
+  async function handleSignOut() {
     sound.playPop()
     setMenuOpen(false)
-    logout()
+    await logout()
     navigate('/login', { replace: true })
   }
 
@@ -89,65 +89,118 @@ export default function Navbar({ onOpenCommand } = {}) {
           <HeroThemePicker />
           <ThemeToggle />
 
-          {/* Profile Avatar + account menu */}
+          {/* Profile Avatar + Account Menu (mobile bottom-sheet + desktop dropdown) */}
           <div className="relative" ref={menuRef}>
             <button
               id="account-menu-btn"
+              type="button"
               onClick={() => {
                 sound.playPop()
                 setMenuOpen(o => !o)
               }}
-              title="Account"
+              title="Account, Switch Account & Sign Out"
               aria-haspopup="menu"
               aria-expanded={menuOpen}
-              className="w-8 h-8 rounded-full bg-[var(--primary-gradient)] flex items-center justify-center text-white font-bold text-xs shadow-sm hover:ring-2 hover:ring-[var(--primary)]/40 transition-all"
+              className="inline-flex items-center gap-1 h-9 pl-1 pr-1.5 rounded-full border border-[var(--border)] bg-[var(--surface-mid)] hover:border-[var(--border-bright)] transition-all active:scale-95"
             >
-              {(profile?.name || 'A')[0].toUpperCase()}
+              <span className="w-7 h-7 rounded-full bg-[var(--primary-gradient)] flex items-center justify-center text-white font-bold text-xs shadow-sm">
+                {(profile?.name || 'A')[0].toUpperCase()}
+              </span>
+              <span className="material-symbols-outlined text-[16px] text-[var(--on-surface-dim)]">
+                expand_more
+              </span>
             </button>
             {menuOpen && (
-              <div role="menu" className="sp-fadein absolute right-0 mt-2 w-60 rounded-xl border border-[var(--border)] bg-[var(--surface-low)] shadow-2xl overflow-hidden">
-                <div className="px-4 py-3 border-b border-[var(--border)]">
-                  <div className="text-sm font-semibold text-[var(--on-surface)] truncate">{profile?.name || 'Student'}</div>
-                  <div className="mono text-[11px] text-[var(--primary)] truncate font-semibold">
-                    {auth?.username ? `@${auth.username}` : (auth?.email || 'Student')}
+              <>
+                <div
+                  className="sm:hidden fixed inset-0 z-40 bg-black/55 backdrop-blur-xs"
+                  onClick={() => setMenuOpen(false)}
+                  aria-hidden="true"
+                />
+                <div
+                  role="menu"
+                  className="sp-fadein fixed sm:absolute inset-x-3 bottom-4 sm:inset-x-auto sm:bottom-auto sm:right-0 sm:mt-2 sm:w-64 rounded-2xl sm:rounded-xl border border-[var(--border-bright)] bg-[var(--surface-low)] shadow-2xl overflow-hidden z-50"
+                  style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
+                >
+                  <div className="sm:hidden w-10 h-1 rounded-full bg-[var(--border)] mx-auto mt-2.5" />
+                  <div className="px-4 py-3 border-b border-[var(--border)] flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-sm font-semibold text-[var(--on-surface)] truncate">{profile?.name || 'Student'}</div>
+                      <div className="mono text-[11px] text-[var(--primary)] truncate font-semibold">
+                        {auth?.username ? `@${auth.username}` : (auth?.email || 'Student')}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setMenuOpen(false)}
+                      className="sm:hidden w-7 h-7 rounded-lg flex items-center justify-center text-[var(--on-surface-dim)]"
+                      aria-label="Close account menu"
+                    >
+                      <span className="material-symbols-outlined text-[18px]">close</span>
+                    </button>
+                  </div>
+
+                  {/* Prominent Switch Account & Sign Out actions — always visible on mobile */}
+                  <div className="grid grid-cols-2 gap-2 p-3 border-b border-[var(--border)] bg-[var(--surface-mid)]/50">
+                    <button
+                      id="menu-switch"
+                      type="button"
+                      role="menuitem"
+                      onClick={handleSignOut}
+                      className="flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--surface-low)] text-xs font-semibold text-[var(--on-surface)] hover:border-[var(--border-bright)] transition-colors"
+                    >
+                      <span className="material-symbols-outlined text-[16px] text-[var(--primary)]">switch_account</span>
+                      <span>Switch</span>
+                    </button>
+                    <button
+                      id="menu-signout"
+                      type="button"
+                      role="menuitem"
+                      onClick={handleSignOut}
+                      className="flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg border border-[var(--error)]/40 bg-[var(--error-bg)] text-xs font-semibold text-[var(--error)] hover:bg-[var(--error)]/20 transition-colors"
+                    >
+                      <span className="material-symbols-outlined text-[16px]">logout</span>
+                      <span>Sign out</span>
+                    </button>
+                  </div>
+
+                  <div className="max-h-[42dvh] sm:max-h-none overflow-y-auto">
+                    <MenuItem id="menu-landing" icon="public" label="Landing Page" onClick={() => { setMenuOpen(false); navigate('/') }} />
+                    <MenuItem id="menu-profile" icon="person" label="Profile & Settings" onClick={() => { setMenuOpen(false); navigate('/profile') }} />
+                    <MenuItem id="menu-goals" icon="explore" label="Career goals" onClick={() => { setMenuOpen(false); navigate('/goals') }} />
+                    <MenuItem id="menu-how" icon="help_outline" label="How it works" onClick={() => { setMenuOpen(false); navigate('/how-it-works') }} />
+                    <div className="px-4 py-2.5 border-t border-[var(--border)] bg-[var(--surface-mid)]/40">
+                      <div className="mono text-[10px] font-bold uppercase tracking-wider text-[var(--on-surface-dim)] mb-1.5">
+                        Display Mode
+                      </div>
+                      <div className="grid grid-cols-3 gap-1">
+                        {[
+                          { id: 'auto', label: 'Auto', icon: 'devices' },
+                          { id: 'mobile', label: 'Phone', icon: 'smartphone' },
+                          { id: 'desktop', label: 'Desktop', icon: 'desktop_windows' },
+                        ].map(m => (
+                          <button
+                            key={m.id}
+                            type="button"
+                            onClick={() => {
+                              sound.playPop()
+                              setViewMode(m.id)
+                            }}
+                            className={`flex items-center justify-center gap-1 py-1.5 px-1.5 rounded-lg text-[11px] font-semibold border transition-all ${
+                              viewMode === m.id
+                                ? 'border-[var(--border-bright)] bg-[var(--primary-bg)] text-[var(--primary)]'
+                                : 'border-[var(--border)] bg-[var(--surface-low)] text-[var(--on-surface-dim)]'
+                            }`}
+                          >
+                            <span className="material-symbols-outlined text-[14px]">{m.icon}</span>
+                            <span>{m.label}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                   </div>
                 </div>
-                <MenuItem id="menu-landing" icon="public" label="Landing Page" onClick={() => { setMenuOpen(false); navigate('/') }} />
-                <MenuItem id="menu-profile" icon="person" label="Profile & Settings" onClick={() => { setMenuOpen(false); navigate('/profile') }} />
-                <MenuItem id="menu-goals" icon="explore" label="Career goals" onClick={() => { setMenuOpen(false); navigate('/goals') }} />
-                <MenuItem id="menu-how" icon="help_outline" label="How it works" onClick={() => { setMenuOpen(false); navigate('/how-it-works') }} />
-                <div className="px-4 py-2.5 border-y border-[var(--border)] bg-[var(--surface-mid)]/60">
-                  <div className="mono text-[10px] font-bold uppercase tracking-wider text-[var(--on-surface-dim)] mb-1.5">
-                    Display Mode
-                  </div>
-                  <div className="grid grid-cols-3 gap-1">
-                    {[
-                      { id: 'auto', label: 'Auto', icon: 'devices' },
-                      { id: 'mobile', label: 'Phone', icon: 'smartphone' },
-                      { id: 'desktop', label: 'Desktop', icon: 'desktop_windows' },
-                    ].map(m => (
-                      <button
-                        key={m.id}
-                        type="button"
-                        onClick={() => {
-                          sound.playPop()
-                          setViewMode(m.id)
-                        }}
-                        className={`flex items-center justify-center gap-1 py-1.5 px-1.5 rounded-lg text-[11px] font-semibold border transition-all ${
-                          viewMode === m.id
-                            ? 'border-[var(--border-bright)] bg-[var(--primary-bg)] text-[var(--primary)]'
-                            : 'border-[var(--border)] bg-[var(--surface-low)] text-[var(--on-surface-dim)]'
-                        }`}
-                      >
-                        <span className="material-symbols-outlined text-[14px]">{m.icon}</span>
-                        <span>{m.label}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <MenuItem id="menu-switch" icon="switch_account" label="Switch account" onClick={handleSignOut} />
-                <MenuItem id="menu-signout" icon="logout" label="Sign out" danger onClick={handleSignOut} />
-              </div>
+              </>
             )}
           </div>
         </div>
