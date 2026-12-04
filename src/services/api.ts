@@ -501,10 +501,46 @@ class ApiClient {
   // AI KERNEL
   // ============================================
 
+  async getAIStatus() {
+    return this.request<{
+      configured: boolean
+      provider: string
+      model: string
+      availableProviders?: string[]
+    }>('/ai/status')
+  }
+
   async queryAI(message: string) {
     return this.request<AIReply>('/ai/kernel', {
       method: 'POST',
       body: JSON.stringify({ message }),
+    })
+  }
+
+  async queryMentor(payload: {
+    message: string
+    mode?: 'dsa' | 'debug' | 'coach'
+    hintFirst?: boolean
+    language?: string
+    history?: Array<{ role: 'user' | 'assistant'; text: string }>
+  }) {
+    return this.request<{
+      reply: string
+      provider: string
+      model: string
+      mode: string
+      interactionId?: string | null
+      suggestedPractice?: { title: string; topic: string } | null
+    }>('/ai/kernel', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  }
+
+  async submitAIFeedback(payload: { interactionId: string; feedback: 'HELPFUL' | 'NOT_HELPFUL' }) {
+    return this.request<{ id: string; feedback: string }>('/ai/feedback', {
+      method: 'POST',
+      body: JSON.stringify(payload),
     })
   }
 

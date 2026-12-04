@@ -1,9 +1,8 @@
 import { useState, useRef, useEffect } from 'react'
 import { useApp } from '../hooks/AppContext'
+import { api } from '../services/api'
 import { getAIResponse } from '../utils/aiEngine'
 import { sound } from '../utils/sound'
-
-const API_BASE = import.meta.env.DEV ? 'http://localhost:5000/api' : '/api'
 
 const MODES = [
   { id: 'dsa', label: 'DSA Solver', icon: 'code', placeholder: 'Ask any DSA problem (e.g. "Solve LRU Cache in O(1)" or "Explain DP on grids")...' },
@@ -31,7 +30,7 @@ const MODE_PROMPTS = {
   ],
 }
 
-const LANGUAGES = ['JavaScript', 'Python', 'Java', 'C++']
+const LANGUAGES = ['JavaScript', 'Python', 'Java', 'C++', 'C']
 
 // Safe React Markdown + Fenced Code Block renderer (Zero dangerouslySetInnerHTML / Zero XSS)
 function renderInline(line, keyPrefix) {
@@ -151,14 +150,13 @@ export default function AIChat() {
   }, [messages, typing])
 
   useEffect(() => {
-    const headers = auth?.token ? { Authorization: `Bearer ${auth.token}` } : {}
-    fetch(`${API_BASE}/ai/status`, { headers, credentials: 'include' })
-      .then((r) => (r.ok ? r.json() : null))
+    api
+      .getAIStatus()
       .then((res) => {
         if (res?.success && res.data) setProviderInfo(res.data)
       })
       .catch(() => {})
-  }, [auth?.token])
+  }, [auth?.user?.id])
 
   async function sendMessage(text) {
     const clean = text.trim()
@@ -171,30 +169,23 @@ export default function AIChat() {
       text: clean,
       time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     }
-    const recentHistory = messages.slice(-8).map((m) => ({ role: m.role, text: m.text }))
+    const recentHistory = messages.slice(-8).map((m) => ({
+      role: m.role,
+      text: String(m.text || '').slice(0, 2800),
+    }))
     setMessages((m) => [...m, userMsg])
     setInput('')
     setTyping(true)
 
     try {
-      const headers = {
-        'Content-Type': 'application/json',
-        ...(auth?.token ? { Authorization: `Bearer ${auth.token}` } : {}),
-      }
-      const res = await fetch(`${API_BASE}/ai/kernel`, {
-        method: 'POST',
-        headers,
-        credentials: 'include',
-        body: JSON.stringify({
-          message: clean,
-          mode,
-          hintFirst,
-          language,
-          history: recentHistory,
-        }),
+      const json = await api.queryMentor({
+        message: clean,
+        mode,
+        hintFirst,
+        language,
+        history: recentHistory,
       })
-      const json = await res.json()
-      if (res.ok && json?.success && json.data?.reply) {
+      if (json?.success && json.data?.reply) {
         setProviderInfo({
           configured: json.data.provider !== 'local-fallback',
           provider: json.data.provider,
@@ -250,16 +241,7 @@ export default function AIChat() {
     sound.playPop()
     setMessages((prev) => prev.map((m) => (m.id === msgId ? { ...m, feedback } : m)))
     try {
-      const headers = {
-        'Content-Type': 'application/json',
-        ...(auth?.token ? { Authorization: `Bearer ${auth.token}` } : {}),
-      }
-      await fetch(`${API_BASE}/ai/feedback`, {
-        method: 'POST',
-        headers,
-        credentials: 'include',
-        body: JSON.stringify({ interactionId, feedback }),
-      })
+      await api.submitAIFeedback({ interactionId, feedback })
     } catch {
       // Non-blocking feedback
     }

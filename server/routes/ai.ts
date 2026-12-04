@@ -28,12 +28,12 @@ const mentorQuerySchema = z.object({
   message: z.string().trim().min(1, 'Message is required').max(4000, 'Message is too long'),
   mode: z.enum(['dsa', 'debug', 'coach']).optional().default('dsa'),
   hintFirst: z.boolean().optional().default(false),
-  language: z.enum(['JavaScript', 'Python', 'Java', 'C++']).optional().default('JavaScript'),
+  language: z.enum(['JavaScript', 'Python', 'Java', 'C++', 'C']).optional().default('JavaScript'),
   history: z
     .array(
       z.object({
         role: z.enum(['user', 'assistant']),
-        text: z.string().max(3000),
+        text: z.string().max(12000),
       })
     )
     .max(12)

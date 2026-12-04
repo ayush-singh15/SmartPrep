@@ -226,7 +226,7 @@ async function callGemini(
   const contents = [
     ...(req.history || []).slice(-8).map((h) => ({
       role: h.role === 'assistant' ? 'model' : 'user',
-      parts: [{ text: h.text }],
+      parts: [{ text: h.text.slice(0, 3000) }],
     })),
     { role: 'user', parts: [{ text: req.message }] },
   ]
@@ -307,7 +307,7 @@ async function callOpenAICompatible(
 ): Promise<{ text: string; modelUsed: string }> {
   const messages = [
     { role: 'system', content: systemPrompt },
-    ...(req.history || []).slice(-8).map((h) => ({ role: h.role, content: h.text })),
+    ...(req.history || []).slice(-8).map((h) => ({ role: h.role, content: h.text.slice(0, 3000) })),
     { role: 'user', content: req.message },
   ]
 
@@ -367,6 +367,20 @@ function buildStructuredFallback(req: MentorRequest): { reply: string; suggestio
     return {
       reply: `**LRU Cache — O(1) Get & Put**\n\n**1. Intuition**\nCombine a **Hash Map** (O(1) key lookup) with a **Doubly Linked List** (O(1) move-to-front & evict-tail). In JavaScript, \`Map\` preserves insertion order so delete + re-insert keeps the most-recently-used key at the end.\n\n\`\`\`javascript\nclass LRUCache {\n  constructor(capacity) {\n    this.cap = capacity\n    this.map = new Map()\n  }\n  get(key) {\n    if (!this.map.has(key)) return -1\n    const val = this.map.get(key)\n    this.map.delete(key)\n    this.map.set(key, val)\n    return val\n  }\n  put(key, val) {\n    if (this.map.has(key)) this.map.delete(key)\n    this.map.set(key, val)\n    if (this.map.size > this.cap) {\n      const oldest = this.map.keys().next().value\n      this.map.delete(oldest)\n    }\n  }\n}\n\`\`\`\n\n**Complexity:** Time **O(1)** per op · Space **O(capacity)**`,
       suggestion: { title: 'LRU Cache', topic: 'Core Backend DSA' },
+    }
+  }
+
+  if (/(polynomial|linked\s*list|linkedlist)/i.test(q)) {
+    const cLanguage = language === 'C++' ? 'cpp' : language.toLowerCase()
+    const code =
+      language === 'C'
+        ? `typedef struct Node {\n  int coefficient;\n  int exponent;\n  struct Node *next;\n} Node;\n\nNode *insertTerm(Node *head, int coefficient, int exponent) {\n  Node *node = malloc(sizeof(Node));\n  node->coefficient = coefficient;\n  node->exponent = exponent;\n  node->next = head;\n  return node;\n}`
+        : language === 'Python'
+          ? `class Node:\n    def __init__(self, coefficient, exponent):\n        self.coefficient = coefficient\n        self.exponent = exponent\n        self.next = None\n\ndef add_term(head, coefficient, exponent):\n    node = Node(coefficient, exponent)\n    node.next = head\n    return node`
+          : `typedef struct Node {\n  int coefficient;\n  int exponent;\n  struct Node *next;\n} Node;\n\nNode *insertTerm(Node *head, int coefficient, int exponent) {\n  Node *node = malloc(sizeof(Node));\n  node->coefficient = coefficient;\n  node->exponent = exponent;\n  node->next = head;\n  return node;\n}`
+    return {
+      reply: `**Polynomial Using a Linked List (${language})**\n\nRepresent every term as a node containing a coefficient, exponent, and pointer to the next term. Store terms in descending exponent order; when exponents match, combine their coefficients.\n\n**Core algorithm**\n1. Create one linked list for each polynomial.\n2. Compare the current exponents from both lists.\n3. Copy the larger exponent term to the result.\n4. If exponents match, add coefficients and store the sum.\n5. Append remaining terms.\n\n\`\`\`${cLanguage}\n${code}\n\`\`\`\n\n**Complexity:** Addition is **O(m + n)** time and **O(m + n)** space.\n\nFor a complete C program, ask: **“Give me a complete C program to add two polynomials using linked lists.”**`,
+      suggestion: { title: 'Polynomial Addition Using Linked Lists', topic: 'Linked Lists' },
     }
   }
 
