@@ -7,9 +7,14 @@ import { sound } from '../utils/sound'
 export default function HeroThemePicker() {
   const { heroTheme, setHeroTheme, fxEnabled, toggleFx } = useApp()
   const [open, setOpen] = useState(false)
+  const [universeFilter, setUniverseFilter] = useState<'All' | 'Marvel' | 'DC'>('All')
   const triggerRef = useRef<HTMLDivElement | null>(null)
   const sheetRef = useRef<HTMLDivElement | null>(null)
   const current = HERO_THEMES.find((t) => t.id === heroTheme) || HERO_THEMES[0]
+  const visibleThemes =
+    universeFilter === 'All'
+      ? HERO_THEMES
+      : HERO_THEMES.filter((t) => t.universe === universeFilter)
 
   useEffect(() => {
     if (!open) return
@@ -47,10 +52,10 @@ export default function HeroThemePicker() {
         <div className="flex items-center justify-between px-2 py-1.5 mb-2 border-b border-[var(--border)]">
           <div>
             <div className="text-xs font-bold text-[var(--on-surface)] font-display">
-              Multiverse Themes
+              Multiverse Themes ({HERO_THEMES.length})
             </div>
             <div className="text-[11px] text-[var(--on-surface-dim)]">
-              Adaptive spatial glass & tap FX
+              Marvel & DC palettes with tap FX
             </div>
           </div>
           <div className="flex items-center gap-1.5">
@@ -80,8 +85,29 @@ export default function HeroThemePicker() {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-1.5 max-h-[60dvh] sm:max-h-[380px] overflow-y-auto overscroll-contain pr-0.5">
-          {HERO_THEMES.map((item) => {
+        {/* Universe Filter Pills */}
+        <div className="grid grid-cols-3 gap-1 mb-2 px-1">
+          {(['All', 'Marvel', 'DC'] as const).map((tab) => (
+            <button
+              key={tab}
+              type="button"
+              onClick={() => {
+                sound.playPop()
+                setUniverseFilter(tab)
+              }}
+              className={`py-1 rounded-lg text-[11px] font-semibold border transition-all ${
+                universeFilter === tab
+                  ? 'border-[var(--border-bright)] bg-[var(--primary-bg)] text-[var(--primary)]'
+                  : 'border-[var(--border)] bg-[var(--surface-mid)]/50 text-[var(--on-surface-dim)]'
+              }`}
+            >
+              {tab}
+            </button>
+          ))}
+        </div>
+
+        <div className="grid grid-cols-1 gap-1.5 max-h-[54dvh] sm:max-h-[360px] overflow-y-auto overscroll-contain pr-0.5">
+          {visibleThemes.map((item) => {
             const active = item.id === heroTheme
             return (
               <button
@@ -109,8 +135,11 @@ export default function HeroThemePicker() {
                   <span className="material-symbols-outlined text-[17px]">{item.icon}</span>
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block text-sm sm:text-xs font-semibold text-[var(--on-surface)] leading-tight">
-                    {item.name}
+                  <span className="flex items-center gap-1.5 text-sm sm:text-xs font-semibold text-[var(--on-surface)] leading-tight">
+                    <span className="truncate">{item.name}</span>
+                    <span className="text-[9px] font-mono uppercase px-1.5 py-0.5 rounded bg-[var(--surface-mid)] text-[var(--on-surface-dim)] shrink-0">
+                      {item.universe}
+                    </span>
                   </span>
                   <span className="block text-[11px] sm:text-[10px] text-[var(--on-surface-dim)] truncate mt-0.5">
                     {item.realm} · {item.fxLabel}
@@ -149,7 +178,7 @@ export default function HeroThemePicker() {
             boxShadow: `0 0 8px ${current.glow}`,
           }}
         />
-        <span className="hidden sm:inline max-w-[84px] truncate">{current.name}</span>
+        <span className="hidden sm:inline max-w-[90px] truncate">{current.name}</span>
         <span className="material-symbols-outlined text-[16px] text-[var(--on-surface-dim)]">
           palette
         </span>

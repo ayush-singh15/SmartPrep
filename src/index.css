@@ -4289,3 +4289,273 @@ button:active:not(:disabled) {
     gap: 20px;
   }
 }
+
+/* ============================================
+   8 NEW HERO THEMES (Marvel + DC)
+   Moon Knight, Scarlet Witch (Wanda), Black Widow,
+   Hawkeye, Ant-Man, Batman, Superman, Wonder Woman
+   ============================================ */
+
+/* ── Moon Knight: Lunar Silver & Midnight Sand ── */
+:root:not(.light)[data-hero="moonknight"] {
+  --surface: #131722;
+  --surface-low: #1a2030;
+  --surface-mid: #232b40;
+  --surface-high: #2e3852;
+  --on-surface: #f8fafc;
+  --on-surface-dim: #a8b5cc;
+  --border: rgba(226, 232, 240, 0.18);
+  --border-bright: rgba(226, 232, 240, 0.55);
+  --primary: #e2e8f0;
+  --primary-hover: #ffffff;
+  --primary-active: #cbd5e1;
+  --primary-bg: rgba(226, 232, 240, 0.12);
+  --primary-glow: rgba(226, 232, 240, 0.3);
+  --tertiary: #93c5fd;
+  --warning: #fde68a;
+}
+:root:not(.light)[data-hero="moonknight"] .sp-btn-primary {
+  color: #0f172a !important;
+}
+:root.light[data-hero="moonknight"] {
+  --surface: #f8fafc;
+  --surface-low: #ffffff;
+  --surface-mid: #eef2f6;
+  --surface-high: #dfe6ef;
+  --on-surface: #0f172a;
+  --on-surface-dim: #475569;
+  --primary: #334155;
+  --primary-hover: #1e293b;
+  --primary-bg: rgba(51, 65, 85, 0.09);
+  --border-bright: rgba(51, 65, 85, 0.42);
+}
+
+/* ── Scarlet Witch (Wanda): Velvet Plum-Crimson & Luminous Rose-Magenta ── */
+:root:not(.light)[data-hero="wanda"] {
+  --surface: #220f19;
+  --surface-low: #2e1523;
+  --surface-mid: #3c1c2e;
+  --surface-high: #4d243b;
+  --on-surface: #fff5f8;
+  --on-surface-dim: #d6a9bc;
+  --border: rgba(244, 63, 94, 0.24);
+  --border-bright: rgba(244, 63, 94, 0.62);
+  --primary: #f43f5e;
+  --primary-hover: #fb7185;
+  --primary-active: #e11d48;
+  --primary-bg: rgba(244, 63, 94, 0.16);
+  --primary-glow: rgba(244, 63, 94, 0.42);
+  --tertiary: #ec4899;
+  --warning: #fda4af;
+}
+:root.light[data-hero="wanda"] {
+  --surface: #fff5f7;
+  --surface-low: #ffffff;
+  --surface-mid: #fde8ee;
+  --surface-high: #fbd4df;
+  --on-surface: #290e1a;
+  --on-surface-dim: #7a4258;
+  --primary: #e11d48;
+  --primary-hover: #be123c;
+  --primary-bg: rgba(225, 29, 72, 0.09);
+  --border-bright: rgba(225, 29, 72, 0.45);
+}
+
+/* ── Black Widow: Sleek Espresso-Noir, Electric Scarlet & Widow's Bite Cyan ── */
+:root:not(.light)[data-hero="blackwidow"] {
+  --surface: #181116;
+  --surface-low: #231820;
+  --surface-mid: #2f202b;
+  --surface-high: #3e2a39;
+  --on-surface: #fff6f8;
+  --on-surface-dim: #c4a7b5;
+  --border: rgba(225, 29, 72, 0.24);
+  --border-bright: rgba(225, 29, 72, 0.6);
+  --primary: #e11d48;
+  --primary-hover: #f43f5e;
+  --primary-active: #be123c;
+  --primary-bg: rgba(225, 29, 72, 0.16);
+  --primary-glow: rgba(225, 29, 72, 0.4);
+  --tertiary: #38bdf8;
+  --warning: #fb7185;
+}
+:root.light[data-hero="blackwidow"] {
+  --surface: #fcf5f7;
+  --surface-low: #ffffff;
+  --surface-mid: #f5e6eb;
+  --surface-high: #ead2da;
+  --on-surface: #210e16;
+  --on-surface-dim: #6c4756;
+  --primary: #be123c;
+  --primary-hover: #9f1239;
+  --primary-bg: rgba(190, 18, 60, 0.09);
+  --border-bright: rgba(190, 18, 60, 0.45);
+}
+
+/* ── Hawkeye: Tactical Charcoal-Plum & Archer Violet ── */
+:root:not(.light)[data-hero="hawkeye"] {
+  --surface: #171324;
+  --surface-low: #201a32;
+  --surface-mid: #2a2242;
+  --surface-high: #372d56;
+  --on-surface: #f7f5ff;
+  --on-surface-dim: #b4a7d6;
+  --border: rgba(139, 92, 246, 0.22);
+  --border-bright: rgba(139, 92, 246, 0.56);
+  --primary: #8b5cf6;
+  --primary-hover: #a78bfa;
+  --primary-active: #7c3aed;
+  --primary-bg: rgba(139, 92, 246, 0.15);
+  --primary-glow: rgba(139, 92, 246, 0.36);
+  --tertiary: #c4b5fd;
+  --warning: #e2e8f0;
+}
+:root.light[data-hero="hawkeye"] {
+  --surface: #f8f6fe;
+  --surface-low: #ffffff;
+  --surface-mid: #eee9fc;
+  --surface-high: #dfd6fa;
+  --on-surface: #1a1130;
+  --on-surface-dim: #5c4d82;
+  --primary: #7c3aed;
+  --primary-hover: #6d28d9;
+  --primary-bg: rgba(124, 58, 237, 0.09);
+  --border-bright: rgba(124, 58, 237, 0.45);
+}
+
+/* ── Ant-Man: Quantum Crimson & Subatomic Cyan ── */
+:root:not(.light)[data-hero="antman"] {
+  --surface: #1d1318;
+  --surface-low: #281a21;
+  --surface-mid: #35222c;
+  --surface-high: #442c39;
+  --on-surface: #fff7f8;
+  --on-surface-dim: #c6adb6;
+  --border: rgba(239, 68, 68, 0.22);
+  --border-bright: rgba(34, 211, 238, 0.54);
+  --primary: #ef4444;
+  --primary-hover: #f87171;
+  --primary-active: #dc2626;
+  --primary-bg: rgba(239, 68, 68, 0.14);
+  --primary-glow: rgba(34, 211, 238, 0.34);
+  --tertiary: #22d3ee;
+  --warning: #fbbf24;
+}
+:root.light[data-hero="antman"] {
+  --surface: #fcf7f8;
+  --surface-low: #ffffff;
+  --surface-mid: #f5eaed;
+  --surface-high: #ebd7dc;
+  --on-surface: #211016;
+  --on-surface-dim: #694954;
+  --primary: #dc2626;
+  --primary-hover: #b91c1c;
+  --primary-bg: rgba(220, 38, 38, 0.09);
+  --border-bright: rgba(8, 145, 178, 0.45);
+}
+
+/* ── Batman: Gotham Obsidian-Slate & Bat-Signal Amber ── */
+:root:not(.light)[data-hero="batman"] {
+  --surface: #13161e;
+  --surface-low: #1b1f2b;
+  --surface-mid: #242a3a;
+  --surface-high: #30384d;
+  --on-surface: #f8fafc;
+  --on-surface-dim: #a0aec0;
+  --border: rgba(245, 158, 11, 0.2);
+  --border-bright: rgba(245, 158, 11, 0.58);
+  --primary: #f59e0b;
+  --primary-hover: #fbbf24;
+  --primary-active: #d97706;
+  --primary-bg: rgba(245, 158, 11, 0.15);
+  --primary-glow: rgba(245, 158, 11, 0.36);
+  --tertiary: #94a3b8;
+  --warning: #facc15;
+}
+:root:not(.light)[data-hero="batman"] .sp-btn-primary {
+  color: #111827 !important;
+}
+:root.light[data-hero="batman"] {
+  --surface: #f8f7f3;
+  --surface-low: #ffffff;
+  --surface-mid: #eeece4;
+  --surface-high: #e0ddd1;
+  --on-surface: #14171f;
+  --on-surface-dim: #525969;
+  --primary: #d97706;
+  --primary-hover: #b45309;
+  --primary-bg: rgba(217, 119, 6, 0.1);
+  --border-bright: rgba(217, 119, 6, 0.45);
+}
+
+/* ── Superman: Metropolis Royal Sapphire, Cape Crimson & Solar Gold ── */
+:root:not(.light)[data-hero="superman"] {
+  --surface: #101c36;
+  --surface-low: #17274a;
+  --surface-mid: #1f3461;
+  --surface-high: #29447d;
+  --on-surface: #f7faff;
+  --on-surface-dim: #a3b9de;
+  --border: rgba(59, 130, 246, 0.24);
+  --border-bright: rgba(239, 68, 68, 0.56);
+  --primary: #2563eb;
+  --primary-hover: #3b82f6;
+  --primary-active: #1d4ed8;
+  --primary-bg: rgba(37, 99, 235, 0.16);
+  --primary-glow: rgba(37, 99, 235, 0.38);
+  --tertiary: #dc2626;
+  --warning: #facc15;
+}
+:root.light[data-hero="superman"] {
+  --surface: #f4f8fe;
+  --surface-low: #ffffff;
+  --surface-mid: #e6effb;
+  --surface-high: #d2e2f7;
+  --on-surface: #0e1a33;
+  --on-surface-dim: #465d85;
+  --primary: #1d4ed8;
+  --primary-hover: #1e40af;
+  --primary-bg: rgba(29, 78, 216, 0.09);
+  --border-bright: rgba(29, 78, 216, 0.45);
+}
+
+/* ── Wonder Woman: Glamorous Burgundy-Wine, Rose-Crimson & Burnished Amazonian Gold ── */
+:root:not(.light)[data-hero="wonderwoman"] {
+  --surface: #24101a;
+  --surface-low: #311624;
+  --surface-mid: #401d2f;
+  --surface-high: #52263d;
+  --on-surface: #fff7f5;
+  --on-surface-dim: #dcb2be;
+  --border: rgba(251, 191, 36, 0.24);
+  --border-bright: rgba(251, 191, 36, 0.62);
+  --primary: #e11d48;
+  --primary-hover: #f43f5e;
+  --primary-active: #be123c;
+  --primary-bg: rgba(225, 29, 72, 0.16);
+  --primary-glow: rgba(251, 191, 36, 0.42);
+  --tertiary: #fbbf24;
+  --warning: #fcd34d;
+}
+:root.light[data-hero="wonderwoman"] {
+  --surface: #fff8f6;
+  --surface-low: #ffffff;
+  --surface-mid: #fcebe8;
+  --surface-high: #f7d9d3;
+  --on-surface: #2b1019;
+  --on-surface-dim: #7a4554;
+  --primary: #be123c;
+  --primary-hover: #9f1239;
+  --primary-bg: rgba(190, 18, 60, 0.09);
+  --border-bright: rgba(217, 119, 6, 0.48);
+}
+
+/* Living Liquid Palettes for the 8 New Heroes */
+.sp-liquid-moonknight  { --liq-1: #e2e8f0; --liq-2: #60a5fa; --liq-3: #94a3b8; }
+.sp-liquid-wanda       { --liq-1: #f43f5e; --liq-2: #ec4899; --liq-3: #be123c; }
+.sp-liquid-blackwidow  { --liq-1: #e11d48; --liq-2: #38bdf8; --liq-3: #881337; }
+.sp-liquid-hawkeye     { --liq-1: #8b5cf6; --liq-2: #c4b5fd; --liq-3: #4c1d95; }
+.sp-liquid-antman      { --liq-1: #ef4444; --liq-2: #22d3ee; --liq-3: #b91c1c; }
+.sp-liquid-batman      { --liq-1: #f59e0b; --liq-2: #64748b; --liq-3: #334155; }
+.sp-liquid-superman    { --liq-1: #2563eb; --liq-2: #dc2626; --liq-3: #facc15; }
+.sp-liquid-wonderwoman { --liq-1: #e11d48; --liq-2: #fbbf24; --liq-3: #9f1239; }

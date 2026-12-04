@@ -71,6 +71,17 @@ interface KineticBurst {
   sparks: Array<{ angle: number; dist: number }>
 }
 
+interface GenericHeroBurst {
+  kind: 'moonknight' | 'wanda' | 'blackwidow' | 'hawkeye' | 'antman' | 'batman' | 'superman' | 'wonderwoman'
+  x: number
+  y: number
+  originX: number
+  originY: number
+  t: number
+  duration: number
+  seed: number
+}
+
 type FxBurst =
   | WebBurst
   | BranchBurst
@@ -79,6 +90,7 @@ type FxBurst =
   | DoomBurst
   | ShieldBurst
   | KineticBurst
+  | GenericHeroBurst
 
 function buildBolt(x: number, y: number, angle: number, length: number, segments = 6) {
   const pts = [{ x, y }]
@@ -198,12 +210,73 @@ function HeroCursorSvg({ hero }: { hero: HeroThemeId }) {
   }
   if (hero === 'captain') {
     return (
-      <svg viewBox="0 0 28 28" width="28" height="28" fill="none" className="sp-spin-slow">
+      <svg viewBox="0 0 28 28" width="26" height="26" fill="none">
         <circle cx="14" cy="14" r="12" fill="#dc2626" />
         <circle cx="14" cy="14" r="9.2" fill="#e2e8f0" />
         <circle cx="14" cy="14" r="6.6" fill="#dc2626" />
         <circle cx="14" cy="14" r="4.3" fill="#1d4ed8" />
         <path d="M14 10.6L15 13H17.4L15.5 14.4L16.2 16.8L14 15.3L11.8 16.8L12.5 14.4L10.6 13H13Z" fill="#ffffff" />
+      </svg>
+    )
+  }
+  if (hero === 'moonknight') {
+    return (
+      <svg viewBox="0 0 28 28" width="28" height="28" fill="none" style={{ filter: 'drop-shadow(0 0 6px rgba(226,232,240,0.7))' }}>
+        <path d="M19 5C12.5 5.5 8 10 8 14.5C8 19.5 12.5 23 19 23.5C15 21 13.5 17.8 13.5 14.5C13.5 11.2 15 7.8 19 5Z" fill="#f8fafc" stroke="#94a3b8" strokeWidth="1.2" />
+      </svg>
+    )
+  }
+  if (hero === 'wanda') {
+    return (
+      <svg viewBox="0 0 28 28" width="28" height="28" fill="none" style={{ filter: 'drop-shadow(0 0 7px rgba(244,63,94,0.8))' }}>
+        <path d="M5 19L9 8L14 13L19 8L23 19L19 17L14 21L9 17Z" fill="#f43f5e" stroke="#fda4af" strokeWidth="1.2" strokeLinejoin="round" />
+      </svg>
+    )
+  }
+  if (hero === 'blackwidow') {
+    return (
+      <svg viewBox="0 0 28 28" width="26" height="26" fill="none" style={{ filter: 'drop-shadow(0 0 6px rgba(225,29,72,0.75))' }}>
+        <path d="M8 5H20L15.5 14L20 23H8L12.5 14Z" fill="#e11d48" stroke="#fda4af" strokeWidth="1.2" strokeLinejoin="round" />
+      </svg>
+    )
+  }
+  if (hero === 'hawkeye') {
+    return (
+      <svg viewBox="0 0 28 28" width="28" height="28" fill="none">
+        <circle cx="14" cy="14" r="9" stroke="#8b5cf6" strokeWidth="1.5" />
+        <circle cx="14" cy="14" r="4" stroke="#c4b5fd" strokeWidth="1.3" />
+        <path d="M14 2V8 M14 20V26 M2 14H8 M20 14H26" stroke="#a78bfa" strokeWidth="1.4" strokeLinecap="round" />
+      </svg>
+    )
+  }
+  if (hero === 'antman') {
+    return (
+      <svg viewBox="0 0 28 28" width="26" height="26" fill="none">
+        <circle cx="14" cy="14" r="10" stroke="#ef4444" strokeWidth="1.5" strokeDasharray="3 3" />
+        <circle cx="14" cy="14" r="5" stroke="#22d3ee" strokeWidth="1.5" />
+        <circle cx="14" cy="14" r="2" fill="#22d3ee" />
+      </svg>
+    )
+  }
+  if (hero === 'batman') {
+    return (
+      <svg viewBox="0 0 32 28" width="28" height="26" fill="none" style={{ filter: 'drop-shadow(0 0 6px rgba(245,158,11,0.65))' }}>
+        <path d="M2 14C6 11 9 11 11 13L13 7L16 11L19 7L21 13C23 11 26 11 30 14C26 15 23 17 21 20C19 18 17.5 18 16 21C14.5 18 13 18 11 20C9 17 6 15 2 14Z" fill="#f59e0b" />
+      </svg>
+    )
+  }
+  if (hero === 'superman') {
+    return (
+      <svg viewBox="0 0 28 28" width="28" height="28" fill="none" style={{ filter: 'drop-shadow(0 0 6px rgba(37,99,235,0.7))' }}>
+        <path d="M7 6H21L24 11L14 24L4 11Z" fill="#dc2626" stroke="#facc15" strokeWidth="1.8" strokeLinejoin="round" />
+      </svg>
+    )
+  }
+  if (hero === 'wonderwoman') {
+    return (
+      <svg viewBox="0 0 28 28" width="28" height="28" fill="none" style={{ filter: 'drop-shadow(0 0 7px rgba(251,191,36,0.8))' }}>
+        <path d="M4 17L14 6L24 17L20 19L14 13L8 19Z" fill="#fbbf24" stroke="#fef08a" strokeWidth="1.1" strokeLinejoin="round" />
+        <circle cx="14" cy="11.5" r="2" fill="#e11d48" />
       </svg>
     )
   }
@@ -302,15 +375,6 @@ export default function AvengerFXLayer() {
 
     const drawFrame = (now: number) => {
       ctx.clearRect(0, 0, window.innerWidth, window.innerHeight)
-
-      // Captain America: orbiting spinning shield companion around active mouse pointer
-      const isCapOrbit = themeRef.current === 'captain' && pointerRef.current.active
-      if (isCapOrbit) {
-        const orbitA = now * 0.0045
-        const sx = pointerRef.current.x + Math.cos(orbitA) * 28
-        const sy = pointerRef.current.y + Math.sin(orbitA) * 28
-        drawVibraniumShield(ctx, sx, sy, 10, now * 0.015, 0.92)
-      }
 
       const active: FxBurst[] = []
 
@@ -489,11 +553,11 @@ export default function AvengerFXLayer() {
           ctx.stroke()
           ctx.restore()
         } else if (b.kind === 'captain') {
-          // Ricocheting spinning Vibranium shield flying to click + concentric shockwave
+          // Steady upright Vibranium shield glide + crimson-silver-blue shockwave (no spinning)
           const flightP = Math.min(1, p * 2.2)
           const sx = b.originX + (b.x - b.originX) * flightP
           const sy = b.originY + (b.y - b.originY) * flightP
-          drawVibraniumShield(ctx, sx, sy, 14, p * 22, Math.min(1, alpha * 1.35))
+          drawVibraniumShield(ctx, sx, sy, 13, 0, Math.min(1, alpha * 1.35))
 
           if (flightP >= 0.75) {
             const ringP = (p - 0.32) / 0.68
@@ -518,6 +582,141 @@ export default function AvengerFXLayer() {
             ctx.stroke()
             ctx.restore()
           }
+        } else if (b.kind === 'moonknight') {
+          // Silver crescent moon slash & lunar halo
+          const r = 14 + p * 44
+          ctx.save()
+          ctx.translate(b.x, b.y)
+          ctx.rotate(b.seed + p * 1.2)
+          ctx.strokeStyle = `rgba(248, 250, 252, ${0.92 * alpha})`
+          ctx.lineWidth = 3
+          ctx.beginPath()
+          ctx.arc(0, 0, r, -0.9, 1.3)
+          ctx.stroke()
+          ctx.strokeStyle = `rgba(147, 197, 253, ${0.55 * alpha})`
+          ctx.lineWidth = 1.6
+          ctx.beginPath()
+          ctx.arc(0, 0, r * 0.72, 0, Math.PI * 2)
+          ctx.stroke()
+          ctx.restore()
+        } else if (b.kind === 'wanda') {
+          // Hypnotic ruby-rose Chaos Magic hex wisps
+          ctx.save()
+          for (let i = 0; i < 5; i++) {
+            const a = b.seed + (i * Math.PI * 2) / 5 + p * 2.2
+            const r = 12 + p * 46
+            ctx.strokeStyle = i % 2 === 0 ? `rgba(244, 63, 94, ${0.9 * alpha})` : `rgba(236, 72, 153, ${0.85 * alpha})`
+            ctx.lineWidth = 2.4
+            ctx.beginPath()
+            ctx.arc(b.x, b.y, r * (0.55 + (i % 3) * 0.2), a, a + 1.2)
+            ctx.stroke()
+          }
+          ctx.restore()
+        } else if (b.kind === 'blackwidow') {
+          // Scarlet hourglass flash + dual Widow's Bite cyan electric rings
+          const r = 10 + p * 42
+          ctx.save()
+          ctx.strokeStyle = `rgba(225, 29, 72, ${0.9 * alpha})`
+          ctx.lineWidth = 2.4
+          ctx.beginPath()
+          ctx.moveTo(b.x - r * 0.45, b.y - r * 0.6)
+          ctx.lineTo(b.x + r * 0.45, b.y - r * 0.6)
+          ctx.lineTo(b.x - r * 0.45, b.y + r * 0.6)
+          ctx.lineTo(b.x + r * 0.45, b.y + r * 0.6)
+          ctx.closePath()
+          ctx.stroke()
+          ctx.strokeStyle = `rgba(56, 189, 248, ${0.85 * alpha})`
+          ctx.lineWidth = 1.8
+          ctx.beginPath()
+          ctx.arc(b.x, b.y, r, 0, Math.PI * 2)
+          ctx.stroke()
+          ctx.restore()
+        } else if (b.kind === 'hawkeye') {
+          // High-velocity violet arrow streak + bullseye ring
+          const flightP = Math.min(1, p * 3.5)
+          const tipX = b.originX + (b.x - b.originX) * flightP
+          const tipY = b.originY + (b.y - b.originY) * flightP
+          ctx.save()
+          ctx.strokeStyle = `rgba(167, 139, 250, ${0.9 * alpha})`
+          ctx.lineWidth = 2.2
+          ctx.beginPath()
+          ctx.moveTo(b.originX + (tipX - b.originX) * 0.4, b.originY + (tipY - b.originY) * 0.4)
+          ctx.lineTo(tipX, tipY)
+          ctx.stroke()
+          const r = 8 + p * 36
+          ctx.strokeStyle = `rgba(139, 92, 246, ${0.85 * alpha})`
+          ctx.beginPath()
+          ctx.arc(b.x, b.y, r, 0, Math.PI * 2)
+          ctx.stroke()
+          ctx.restore()
+        } else if (b.kind === 'antman') {
+          // Pym Particle shrink-then-expand quantum crimson & cyan rings
+          const r1 = 10 + p * 48
+          const r2 = Math.max(4, 34 * (1 - p))
+          ctx.save()
+          ctx.strokeStyle = `rgba(34, 211, 238, ${0.9 * alpha})`
+          ctx.lineWidth = 2.2
+          ctx.beginPath()
+          ctx.arc(b.x, b.y, r1, 0, Math.PI * 2)
+          ctx.stroke()
+          ctx.strokeStyle = `rgba(239, 68, 68, ${0.85 * alpha})`
+          ctx.lineWidth = 2
+          ctx.beginPath()
+          ctx.arc(b.x, b.y, r2, 0, Math.PI * 2)
+          ctx.stroke()
+          ctx.restore()
+        } else if (b.kind === 'batman') {
+          // Gotham amber sonar pulse & batarang arc
+          const r = 12 + p * 48
+          ctx.save()
+          ctx.strokeStyle = `rgba(245, 158, 11, ${0.9 * alpha})`
+          ctx.lineWidth = 2.4
+          ctx.setLineDash([8, 6])
+          ctx.beginPath()
+          ctx.arc(b.x, b.y, r, b.seed, b.seed + Math.PI * 2)
+          ctx.stroke()
+          ctx.setLineDash([])
+          ctx.strokeStyle = `rgba(148, 163, 184, ${0.7 * alpha})`
+          ctx.lineWidth = 1.6
+          ctx.beginPath()
+          ctx.arc(b.x, b.y, r * 0.55, 0, Math.PI * 2)
+          ctx.stroke()
+          ctx.restore()
+        } else if (b.kind === 'superman') {
+          // Solar gold & crimson sonic shockwave
+          const r = 12 + p * 52
+          ctx.save()
+          ctx.strokeStyle = `rgba(37, 99, 235, ${0.88 * alpha})`
+          ctx.lineWidth = 3
+          ctx.beginPath()
+          ctx.arc(b.x, b.y, r, 0, Math.PI * 2)
+          ctx.stroke()
+          ctx.strokeStyle = `rgba(250, 204, 21, ${0.9 * alpha})`
+          ctx.lineWidth = 2
+          ctx.beginPath()
+          ctx.arc(b.x, b.y, r * 0.65, 0, Math.PI * 2)
+          ctx.stroke()
+          ctx.strokeStyle = `rgba(220, 38, 38, ${0.85 * alpha})`
+          ctx.lineWidth = 2
+          ctx.beginPath()
+          ctx.arc(b.x, b.y, r * 0.35, 0, Math.PI * 2)
+          ctx.stroke()
+          ctx.restore()
+        } else if (b.kind === 'wonderwoman') {
+          // Luminous Golden Lasso of Truth ribbon spiral + rose-crimson gleam
+          const r = 12 + p * 48
+          ctx.save()
+          ctx.strokeStyle = `rgba(251, 191, 36, ${0.95 * alpha})`
+          ctx.lineWidth = 2.8
+          ctx.beginPath()
+          ctx.arc(b.x, b.y, r, p * 2, p * 2 + Math.PI * 1.65)
+          ctx.stroke()
+          ctx.strokeStyle = `rgba(225, 29, 72, ${0.85 * alpha})`
+          ctx.lineWidth = 2
+          ctx.beginPath()
+          ctx.arc(b.x, b.y, r * 0.68, -p * 2.5, -p * 2.5 + Math.PI * 1.4)
+          ctx.stroke()
+          ctx.restore()
         } else if (b.kind === 'panther') {
           // Triple kinetic violet claw slash arcs + Vibranium shockwave
           const r = 10 + p * 52
@@ -556,7 +755,7 @@ export default function AvengerFXLayer() {
       }
 
       burstsRef.current = active
-      if (active.length > 0 || isCapOrbit) {
+      if (active.length > 0) {
         rafRef.current = requestAnimationFrame(drawFrame)
       } else {
         rafRef.current = null
@@ -648,6 +847,19 @@ export default function AvengerFXLayer() {
             dist: 34 + Math.random() * 28,
           })),
         })
+      } else {
+        const originX = x < window.innerWidth / 2 ? 0 : window.innerWidth
+        const originY = window.innerHeight * 0.75
+        burstsRef.current.push({
+          kind: hero,
+          x,
+          y,
+          originX,
+          originY,
+          t: now,
+          duration: 600,
+          seed: Math.random() * Math.PI * 2,
+        })
       }
 
       if (burstsRef.current.length > 14) {
@@ -691,12 +903,9 @@ export default function AvengerFXLayer() {
       }
       pointerRef.current = { x: e.clientX, y: e.clientY, active: true }
       if (reticleRef.current) {
-        const offset = themeRef.current === 'spiderman' || themeRef.current === 'ironman' ? 0 : 18
-        reticleRef.current.style.opacity = themeRef.current === 'captain' ? '0' : '0.92'
+        const offset = themeRef.current === 'spiderman' || themeRef.current === 'ironman' || themeRef.current === 'hawkeye' ? 0 : 18
+        reticleRef.current.style.opacity = '0.92'
         reticleRef.current.style.transform = `translate3d(${e.clientX + offset}px, ${e.clientY + offset}px, 0)`
-      }
-      if (themeRef.current === 'captain') {
-        startLoop()
       }
     }
 

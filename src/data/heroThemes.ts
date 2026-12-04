@@ -6,10 +6,19 @@ export type HeroThemeId =
   | 'doom'
   | 'captain'
   | 'panther'
+  | 'moonknight'
+  | 'wanda'
+  | 'blackwidow'
+  | 'hawkeye'
+  | 'antman'
+  | 'batman'
+  | 'superman'
+  | 'wonderwoman'
 
 export interface HeroThemeMeta {
   id: HeroThemeId
   name: string
+  universe: 'Marvel' | 'DC'
   realm: string
   fxLabel: string
   icon: string
@@ -23,6 +32,7 @@ export const HERO_THEMES: HeroThemeMeta[] = [
   {
     id: 'loki',
     name: 'Loki',
+    universe: 'Marvel',
     realm: 'Yggdrasil Timeline',
     fxLabel: 'Crown cursor · Timeline branches',
     icon: 'account_tree',
@@ -38,6 +48,7 @@ export const HERO_THEMES: HeroThemeMeta[] = [
   {
     id: 'spiderman',
     name: 'Spider-Man',
+    universe: 'Marvel',
     realm: 'Web-Slinger',
     fxLabel: 'Web-shooter cursor · Silk nets',
     icon: 'hub',
@@ -53,6 +64,7 @@ export const HERO_THEMES: HeroThemeMeta[] = [
   {
     id: 'ironman',
     name: 'Iron Man',
+    universe: 'Marvel',
     realm: 'Arc Forge',
     fxLabel: 'Arc HUD cursor · Repulsor beams',
     icon: 'radar',
@@ -68,6 +80,7 @@ export const HERO_THEMES: HeroThemeMeta[] = [
   {
     id: 'thor',
     name: 'Thor',
+    universe: 'Marvel',
     realm: 'Bifrost Storm',
     fxLabel: 'Mjolnir cursor · Hammer throw & thunder',
     icon: 'bolt',
@@ -83,6 +96,7 @@ export const HERO_THEMES: HeroThemeMeta[] = [
   {
     id: 'doom',
     name: 'Doctor Doom',
+    universe: 'Marvel',
     realm: 'Latverian Forge',
     fxLabel: 'Iron mask cursor · Arcane rune magic',
     icon: 'shield',
@@ -98,8 +112,9 @@ export const HERO_THEMES: HeroThemeMeta[] = [
   {
     id: 'captain',
     name: 'Captain America',
+    universe: 'Marvel',
     realm: 'Sentinel Shield',
-    fxLabel: 'Orbiting shield · Ricochet shockwave',
+    fxLabel: 'Steady shield · Vibranium shockwave',
     icon: 'stars',
     primary: '#2563eb',
     accent: '#ef4444',
@@ -113,6 +128,7 @@ export const HERO_THEMES: HeroThemeMeta[] = [
   {
     id: 'panther',
     name: 'Black Panther',
+    universe: 'Marvel',
     realm: 'Vibranium Kinetic',
     fxLabel: 'Claw crest · Kinetic slash & wave',
     icon: 'flare',
@@ -123,6 +139,134 @@ export const HERO_THEMES: HeroThemeMeta[] = [
       'Show them who you are — absorb every setback and release it as kinetic momentum.',
       'In times of pressure, the wise build bridges — and ship real work.',
       'Silent discipline, sharpest execution. Let your progress speak.',
+    ],
+  },
+  {
+    id: 'moonknight',
+    name: 'Moon Knight',
+    universe: 'Marvel',
+    realm: 'Lunar Crescent',
+    fxLabel: 'Crescent dart · Silver moon slash',
+    icon: 'dark_mode',
+    primary: '#e2e8f0',
+    accent: '#94a3b8',
+    glow: 'rgba(226, 232, 240, 0.34)',
+    quotes: [
+      'Embrace the late-night grind — clarity shines brightest in the quiet hours.',
+      'Stay sharp under pressure and cut straight through the noise.',
+      'Every focused session brings order out of the chaos.',
+    ],
+  },
+  {
+    id: 'wanda',
+    name: 'Scarlet Witch',
+    universe: 'Marvel',
+    realm: 'Velvet Chaos Hex',
+    fxLabel: 'Scarlet crown · Chaos magic wisps',
+    icon: 'auto_awesome',
+    primary: '#f43f5e',
+    accent: '#ec4899',
+    glow: 'rgba(244, 63, 94, 0.42)',
+    quotes: [
+      'Rewrite your reality — turn ambition into undeniable skill.',
+      'Power belongs to the ones who master their focus, not those who wait.',
+      'Shape the outcome you want, one deliberate session at a time.',
+    ],
+  },
+  {
+    id: 'blackwidow',
+    name: 'Black Widow',
+    universe: 'Marvel',
+    realm: 'Noir Hourglass',
+    fxLabel: 'Hourglass mark · Widow’s Bite sparks',
+    icon: 'hourglass_empty',
+    primary: '#e11d48',
+    accent: '#38bdf8',
+    glow: 'rgba(225, 29, 72, 0.4)',
+    quotes: [
+      'Precision beats speed. Read the problem twice, strike cleanly once.',
+      'Stay calm, stay lethal with the fundamentals, and leave no edge case uncovered.',
+      'Preparation is your sharpest weapon — nothing catches you off guard.',
+    ],
+  },
+  {
+    id: 'hawkeye',
+    name: 'Hawkeye',
+    universe: 'Marvel',
+    realm: 'Bullseye Archer',
+    fxLabel: 'Bow reticle · Arrow strike',
+    icon: 'gps_fixed',
+    primary: '#8b5cf6',
+    accent: '#c4b5fd',
+    glow: 'rgba(139, 92, 246, 0.36)',
+    quotes: [
+      'Never miss twice. Lock onto your weakest topic and hit the bullseye.',
+      'No superpowers needed — just relentless aim, timing, and repetition.',
+      'One clean shot at a time builds an unbeatable streak.',
+    ],
+  },
+  {
+    id: 'antman',
+    name: 'Ant-Man',
+    universe: 'Marvel',
+    realm: 'Quantum Pym',
+    fxLabel: 'Quantum visor · Pym particle pulse',
+    icon: 'blur_circular',
+    primary: '#ef4444',
+    accent: '#22d3ee',
+    glow: 'rgba(34, 211, 238, 0.36)',
+    quotes: [
+      'Small daily wins scale into massive breakthroughs.',
+      'Break the biggest problem down to quantum size — then conquer it.',
+      'Show up for 25 minutes today; watch how big it compounds.',
+    ],
+  },
+  {
+    id: 'batman',
+    name: 'Batman',
+    universe: 'DC',
+    realm: 'Gotham Signal',
+    fxLabel: 'Bat-Signal · Batarang sonar',
+    icon: 'visibility',
+    primary: '#f59e0b',
+    accent: '#94a3b8',
+    glow: 'rgba(245, 158, 11, 0.34)',
+    quotes: [
+      'It’s not who you are underneath, it’s what you build and ship that defines you.',
+      'Why do we fall? So we can debug the failure and come back stronger.',
+      'Out-prepare everyone in the room. Discipline works even when motivation fades.',
+    ],
+  },
+  {
+    id: 'superman',
+    name: 'Superman',
+    universe: 'DC',
+    realm: 'Solar Metropolis',
+    fxLabel: 'Solar crest · Crimson-gold shockwave',
+    icon: 'wb_sunny',
+    primary: '#2563eb',
+    accent: '#dc2626',
+    glow: 'rgba(37, 99, 235, 0.38)',
+    quotes: [
+      'Rise higher every week — your potential has no ceiling.',
+      'True strength is showing up with consistency when nobody is watching.',
+      'Lead with clarity, lift your standards, and keep moving upward.',
+    ],
+  },
+  {
+    id: 'wonderwoman',
+    name: 'Wonder Woman',
+    universe: 'DC',
+    realm: 'Amazonian Gold',
+    fxLabel: 'Golden tiara · Lasso of Truth arc',
+    icon: 'workspace_premium',
+    primary: '#e11d48',
+    accent: '#fbbf24',
+    glow: 'rgba(251, 191, 36, 0.4)',
+    quotes: [
+      'Grace under fire, gold in the details — own every challenge in front of you.',
+      'Courage isn’t waiting until you feel ready; it’s stepping into the arena today.',
+      'Hold your standard high and let your craft shine effortlessly.',
     ],
   },
 ]
