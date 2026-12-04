@@ -46,7 +46,7 @@ const LLM_TIMEOUT_MS = 25_000
 
 export function getMentorProviderStatus() {
   if (process.env.GEMINI_API_KEY) {
-    return { configured: true, provider: 'gemini' as const, model: process.env.GEMINI_MODEL || 'gemini-3.8-flash' }
+    return { configured: true, provider: 'gemini' as const, model: process.env.GEMINI_MODEL || 'gemini-flash-latest' }
   }
   if (process.env.OPENAI_API_KEY) {
     return { configured: true, provider: 'openai' as const, model: process.env.OPENAI_MODEL || 'gpt-4o-mini' }
@@ -117,9 +117,9 @@ function extractSuggestion(text: string): { cleanText: string; suggestion: { tit
   }
 }
 
-async function fetchWithTimeout(url: string, init: RequestInit): Promise<Response> {
+async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs = LLM_TIMEOUT_MS): Promise<Response> {
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), LLM_TIMEOUT_MS)
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
   try {
     return await fetch(url, { ...init, signal: controller.signal })
   } finally {
@@ -166,21 +166,26 @@ async function callGeminiOnce(
   apiKey: string,
   model: string,
   systemPrompt: string,
-  contents: Array<{ role: string; parts: Array<{ text: string }> }>
+  contents: Array<{ role: string; parts: Array<{ text: string }> }>,
+  timeoutMs = 14_000
 ): Promise<{ ok: true; text: string } | { ok: false; status: number }> {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`
-  const res = await fetchWithTimeout(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-goog-api-key': apiKey,
+  const res = await fetchWithTimeout(
+    url,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': apiKey,
+      },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: systemPrompt }] },
+        contents,
+        generationConfig: { temperature: 0.4, maxOutputTokens: 1200 },
+      }),
     },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: systemPrompt }] },
-      contents,
-      generationConfig: { temperature: 0.4, maxOutputTokens: 1400 },
-    }),
-  })
+    timeoutMs
+  )
   if (!res.ok) return { ok: false, status: res.status }
   const data = (await res.json()) as any
   const text = data?.candidates?.[0]?.content?.parts?.map((p: any) => p.text || '').join('') || ''
@@ -203,27 +208,36 @@ async function callGemini(
   ]
 
   const fallbackModels = Array.from(
-    new Set([model, 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-flash-latest'])
+    new Set([model, 'gemini-flash-latest', 'gemini-flash-lite-latest'])
   )
 
-  let lastStatus = 404
+  let lastError = 'Gemini API unavailable'
   for (const candidate of fallbackModels) {
-    const attempt = await callGeminiOnce(apiKey, candidate, systemPrompt, contents)
-    if (attempt.ok) return { text: attempt.text, modelUsed: candidate }
-    lastStatus = attempt.status
-    if (attempt.status !== 404) {
-      throw new Error(`Gemini API ${attempt.status}`)
+    try {
+      const attempt = await callGeminiOnce(apiKey, candidate, systemPrompt, contents, 14_000)
+      if (attempt.ok) return { text: attempt.text, modelUsed: candidate }
+      lastError = `Gemini API ${attempt.status} (${candidate})`
+      // Retry next model on 404 (not found), 429 (rate limit), or 5xx (transient overload)
+      if (attempt.status !== 404 && attempt.status !== 429 && attempt.status < 500) {
+        throw new Error(lastError)
+      }
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') {
+        lastError = `Gemini API timeout (${candidate})`
+        continue
+      }
+      throw err
     }
   }
 
   const discovered = await discoverActiveGeminiModel(apiKey)
   if (discovered && !fallbackModels.includes(discovered)) {
-    const attempt = await callGeminiOnce(apiKey, discovered, systemPrompt, contents)
+    const attempt = await callGeminiOnce(apiKey, discovered, systemPrompt, contents, 12_000)
     if (attempt.ok) return { text: attempt.text, modelUsed: discovered }
-    lastStatus = attempt.status
+    lastError = `Gemini API ${attempt.status} (${discovered})`
   }
 
-  throw new Error(`Gemini API ${lastStatus}`)
+  throw new Error(lastError)
 }
 
 async function callOpenAICompatible(
