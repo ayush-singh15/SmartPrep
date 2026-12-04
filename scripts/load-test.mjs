@@ -16,7 +16,7 @@ const args = Object.fromEntries(
     if (!value.startsWith('--')) return pairs
     const key = value.slice(2)
     const next = values[index + 1]
-    pairs[key] = next && !next.startsWith('--') ? next : true
+    pairs.push([key, next && !next.startsWith('--') ? next : true])
     return pairs
   }, [])
 )
