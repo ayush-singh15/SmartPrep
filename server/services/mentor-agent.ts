@@ -1,0 +1,266 @@
+// SmartPrep AI Study Mentor Agent
+// Multi-provider LLM engine (Gemini / OpenAI / Groq) with strict timeout,
+// live student telemetry grounding, DSA/Debug/Coach modes, and structured fallback.
+
+export type MentorMode = 'dsa' | 'debug' | 'coach'
+
+export interface HistoryTurn {
+  role: 'user' | 'assistant'
+  text: string
+}
+
+export interface StudentContext {
+  goalTitle: string
+  goalId: string
+  currentStageTitle: string | null
+  currentStageNumber: number
+  totalStages: number
+  currentTopics: string[]
+  overallPercent: number
+  weeklyHours: number
+  weeklyTarget: number
+  streak: number
+  dailyMinutes: number
+  weakTopics: string[]
+  openPracticeTitles: string[]
+}
+
+export interface MentorRequest {
+  message: string
+  mode: MentorMode
+  hintFirst?: boolean
+  language?: string
+  history?: HistoryTurn[]
+  student: StudentContext
+}
+
+export interface MentorResult {
+  reply: string
+  provider: 'gemini' | 'openai' | 'groq' | 'local-fallback'
+  model: string
+  mode: MentorMode
+  suggestedPractice?: { title: string; topic: string } | null
+}
+
+const LLM_TIMEOUT_MS = 25_000
+
+export function getMentorProviderStatus() {
+  if (process.env.GEMINI_API_KEY) {
+    return { configured: true, provider: 'gemini' as const, model: process.env.GEMINI_MODEL || 'gemini-2.5-flash' }
+  }
+  if (process.env.OPENAI_API_KEY) {
+    return { configured: true, provider: 'openai' as const, model: process.env.OPENAI_MODEL || 'gpt-4o-mini' }
+  }
+  if (process.env.GROQ_API_KEY) {
+    return { configured: true, provider: 'groq' as const, model: process.env.GROQ_MODEL || 'llama-3.3-70b-versatile' }
+  }
+  return { configured: false, provider: 'local-fallback' as const, model: 'rule-mentor-v2' }
+}
+
+function buildSystemPrompt(req: MentorRequest): string {
+  const { student, mode, hintFirst, language = 'JavaScript' } = req
+  const telemetry = [
+    `Active Career Goal: ${student.goalTitle} (${student.goalId})`,
+    `Current Stage: ${student.currentStageTitle ? `Stage ${student.currentStageNumber}/${student.totalStages} — ${student.currentStageTitle}` : 'All stages completed'}`,
+    `Stage Topics: ${student.currentTopics.slice(0, 6).join(', ') || 'General CS'}`,
+    `Progress: ${student.overallPercent}% overall | ${student.weeklyHours}h/${student.weeklyTarget}h this week | ${student.streak}-day streak`,
+    `Weak / Review Topics: ${student.weakTopics.slice(0, 5).join(', ') || 'None flagged yet'}`,
+    `Open Practice Queue: ${student.openPracticeTitles.slice(0, 5).join(', ') || 'Empty'}`,
+  ].join('\n')
+
+  const modeRules =
+    mode === 'dsa'
+      ? hintFirst
+        ? `MODE: DSA SOCRATIC MENTOR (HINT-FIRST).
+- Do NOT dump the full final code unless the student explicitly asks for the full solution.
+- Give: 1) Core pattern/intuition, 2) Two progressive hints, 3) Target Time & Space complexity, 4) One clarifying question to test their understanding.`
+        : `MODE: DSA & ALGORITHM MENTOR (FULL WALKTHROUGH).
+- Solve the problem clearly like a senior FAANG interviewer mentoring a student.
+- Structure every solution cleanly:
+  1. **Intuition & Pattern** (why this pattern fits)
+  2. **Brute Force vs Optimal** (brief comparison)
+  3. **Clean ${language} Code** (inside a fenced \`\`\`${language.toLowerCase()} code block, well-commented, handles edge cases)
+  4. **Complexity** (Time O(...) and Space O(...))
+  5. **Key Edge Cases** (2-3 crisp bullets)`
+      : mode === 'debug'
+        ? `MODE: CODE DEBUGGER & REVIEWER.
+- Identify the exact root cause of the bug or logic flaw first.
+- Explain WHY it fails on a concrete input.
+- Show the minimal corrected ${language} code inside a fenced code block.
+- Suggest 2 edge-case tests to verify the fix.`
+        : `MODE: STUDY & CAREER MENTOR.
+- Use the student's live progress and weak topics below to give a concrete, realistic study plan, mock interview question, or concept breakdown.
+- Be direct, encouraging, and specific (exact time blocks and next steps).`
+
+  return `You are **SmartPrep Mentor**, an expert CS & Software Engineering study buddy and technical mentor for engineering students.
+You are NOT a generic chatbot — you teach with precision, clarity, and real engineering depth.
+
+STUDENT LIVE TELEMETRY:
+${telemetry}
+
+${modeRules}
+
+RULES:
+- Keep answers crisp, well-structured in Markdown, and easy to read on both desktop and phones.
+- Never fabricate student metrics that aren't in the telemetry above.
+- If you recommend a specific practice problem, end with a single line in this exact format:
+  [PRACTICE_SUGGESTION: Problem Title | Topic Name]`
+}
+
+function extractSuggestion(text: string): { cleanText: string; suggestion: { title: string; topic: string } | null } {
+  const match = text.match(/\[PRACTICE_SUGGESTION:\s*([^|\]]+)\|\s*([^\]]+)\]/i)
+  if (!match) return { cleanText: text.trim(), suggestion: null }
+  const cleanText = text.replace(match[0], '').trim()
+  return {
+    cleanText,
+    suggestion: { title: match[1].trim(), topic: match[2].trim() },
+  }
+}
+
+async function fetchWithTimeout(url: string, init: RequestInit): Promise<Response> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), LLM_TIMEOUT_MS)
+  try {
+    return await fetch(url, { ...init, signal: controller.signal })
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+async function callGemini(systemPrompt: string, req: MentorRequest, model: string): Promise<string> {
+  const apiKey = process.env.GEMINI_API_KEY!
+  const contents = [
+    ...(req.history || []).slice(-8).map((h) => ({
+      role: h.role === 'assistant' ? 'model' : 'user',
+      parts: [{ text: h.text }],
+    })),
+    { role: 'user', parts: [{ text: req.message }] },
+  ]
+
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`
+  const res = await fetchWithTimeout(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: systemPrompt }] },
+      contents,
+      generationConfig: { temperature: 0.4, maxOutputTokens: 1400 },
+    }),
+  })
+  if (!res.ok) throw new Error(`Gemini API ${res.status}`)
+  const data = (await res.json()) as any
+  const text = data?.candidates?.[0]?.content?.parts?.map((p: any) => p.text || '').join('') || ''
+  if (!text.trim()) throw new Error('Empty Gemini response')
+  return text
+}
+
+async function callOpenAICompatible(
+  endpoint: string,
+  apiKey: string,
+  model: string,
+  systemPrompt: string,
+  req: MentorRequest
+): Promise<string> {
+  const messages = [
+    { role: 'system', content: systemPrompt },
+    ...(req.history || []).slice(-8).map((h) => ({ role: h.role, content: h.text })),
+    { role: 'user', content: req.message },
+  ]
+
+  const res = await fetchWithTimeout(endpoint, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${apiKey}`,
+    },
+    body: JSON.stringify({ model, messages, temperature: 0.4, max_tokens: 1400 }),
+  })
+  if (!res.ok) throw new Error(`LLM API ${res.status}`)
+  const data = (await res.json()) as any
+  const text = data?.choices?.[0]?.message?.content || ''
+  if (!text.trim()) throw new Error('Empty LLM response')
+  return text
+}
+
+function buildStructuredFallback(req: MentorRequest): { reply: string; suggestion: { title: string; topic: string } | null } {
+  const q = req.message.toLowerCase()
+  const { student, mode, language = 'JavaScript' } = req
+
+  // Built-in DSA mentor breakdowns even before an external LLM key is added
+  if (q.includes('two sum')) {
+    return {
+      reply: `**Two Sum — Optimal Hash Map Approach**\n\n**1. Intuition**\nInstead of checking all pairs in O(n²), store each number's index in a hash map as you scan once. For each \`num\`, check if \`target - num\` is already seen.\n\n\`\`\`${language.toLowerCase()}\nfunction twoSum(nums, target) {\n  const seen = new Map()\n  for (let i = 0; i < nums.length; i++) {\n    const need = target - nums[i]\n    if (seen.has(need)) return [seen.get(need), i]\n    seen.set(nums[i], i)\n  }\n  return []\n}\n\`\`\`\n\n**Complexity:** Time **O(n)** · Space **O(n)**\n**Edge cases:** Duplicate values (e.g. \`[3,3]\`, target \`6\`), negative numbers.`,
+      suggestion: { title: 'Two Sum', topic: 'Arrays & Hashing' },
+    }
+  }
+
+  if (q.includes('lru') || q.includes('cache')) {
+    return {
+      reply: `**LRU Cache — O(1) Get & Put**\n\n**1. Intuition**\nCombine a **Hash Map** (O(1) key lookup) with a **Doubly Linked List** (O(1) move-to-front & evict-tail). In JavaScript, \`Map\` preserves insertion order so delete + re-insert keeps the most-recently-used key at the end.\n\n\`\`\`javascript\nclass LRUCache {\n  constructor(capacity) {\n    this.cap = capacity\n    this.map = new Map()\n  }\n  get(key) {\n    if (!this.map.has(key)) return -1\n    const val = this.map.get(key)\n    this.map.delete(key)\n    this.map.set(key, val)\n    return val\n  }\n  put(key, val) {\n    if (this.map.has(key)) this.map.delete(key)\n    this.map.set(key, val)\n    if (this.map.size > this.cap) {\n      const oldest = this.map.keys().next().value\n      this.map.delete(oldest)\n    }\n  }\n}\n\`\`\`\n\n**Complexity:** Time **O(1)** per op · Space **O(capacity)**`,
+      suggestion: { title: 'LRU Cache', topic: 'Core Backend DSA' },
+    }
+  }
+
+  if (mode === 'debug') {
+    return {
+      reply: `**Code Debug Checklist**\n\nTo give you full line-by-line LLM debugging for arbitrary code, add a \`GEMINI_API_KEY\`, \`OPENAI_API_KEY\`, or \`GROQ_API_KEY\` in your Vercel Environment Variables.\n\nMeanwhile, check these 3 high-frequency bug traps:\n- **Off-by-one boundaries**: \`i < n\` vs \`i <= n\`, or \`right = nums.length - 1\`\n- **Mutating shared state / references** inside loops or recursion\n- **Missing base case** for empty arrays, \`null\`, or single-element inputs`,
+      suggestion: null,
+    }
+  }
+
+  const focusTopic = student.weakTopics[0] || student.currentTopics[0] || 'Arrays & Hashing'
+  return {
+    reply: `**SmartPrep Mentor (${student.goalTitle})**\n\nYou're currently on **${student.currentStageTitle || student.goalTitle}** (${student.overallPercent}% complete · ${student.streak}-day streak).\n\n**Recommended next 45-minute block:**\n- **20 min:** Deep review of **${focusTopic}** — write out the core pattern from memory.\n- **25 min:** Solve 1 medium problem and write a 3-line complexity explanation.\n\n*Tip: Add \`GEMINI_API_KEY\`, \`OPENAI_API_KEY\`, or \`GROQ_API_KEY\` on Vercel to unlock full live LLM problem-solving for any DSA or system-design question.*`,
+    suggestion: { title: student.openPracticeTitles[0] || 'Valid Parentheses', topic: focusTopic },
+  }
+}
+
+export async function runMentorAgent(req: MentorRequest): Promise<MentorResult> {
+  const status = getMentorProviderStatus()
+  const systemPrompt = buildSystemPrompt(req)
+
+  if (status.configured) {
+    try {
+      let raw = ''
+      if (status.provider === 'gemini') {
+        raw = await callGemini(systemPrompt, req, status.model)
+      } else if (status.provider === 'openai') {
+        raw = await callOpenAICompatible(
+          'https://api.openai.com/v1/chat/completions',
+          process.env.OPENAI_API_KEY!,
+          status.model,
+          systemPrompt,
+          req
+        )
+      } else if (status.provider === 'groq') {
+        raw = await callOpenAICompatible(
+          'https://api.groq.com/openai/v1/chat/completions',
+          process.env.GROQ_API_KEY!,
+          status.model,
+          systemPrompt,
+          req
+        )
+      }
+
+      const { cleanText, suggestion } = extractSuggestion(raw)
+      return {
+        reply: cleanText,
+        provider: status.provider,
+        model: status.model,
+        mode: req.mode,
+        suggestedPractice: suggestion,
+      }
+    } catch (err) {
+      console.warn(`Mentor LLM (${status.provider}) failed, falling back cleanly:`, err)
+    }
+  }
+
+  const fb = buildStructuredFallback(req)
+  return {
+    reply: fb.reply,
+    provider: 'local-fallback',
+    model: 'rule-mentor-v2',
+    mode: req.mode,
+    suggestedPractice: fb.suggestion,
+  }
+}
