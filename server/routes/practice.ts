@@ -18,6 +18,13 @@ import { successResponse, createErrorResponse, ErrorCodes, HttpStatus } from '..
 import { runJudge0 } from '../services/code-runner.js'
 
 const router = Router()
+const MAX_PAGE_SIZE = 50
+const MAX_PAGE_OFFSET = 100_000
+
+function boundedPage(value: unknown, fallback: number, maximum: number) {
+  const parsed = Number.parseInt(String(value ?? fallback), 10)
+  return Number.isFinite(parsed) ? Math.min(Math.max(parsed, 0), maximum) : fallback
+}
 
 // ============================================
 // LIST PRACTICE QUESTIONS
@@ -31,7 +38,9 @@ router.get('/', asyncHandler(async (req: Request, res: Response) => {
     return
   }
 
-  const { topic, status, limit = '50', offset = '0' } = req.query
+  const { topic, status } = req.query
+  const limit = Math.max(1, boundedPage(req.query.limit, 50, MAX_PAGE_SIZE))
+  const offset = boundedPage(req.query.offset, 0, MAX_PAGE_OFFSET)
 
   const where: any = { userId: req.userId }
   if (topic) where.topic = topic
@@ -41,8 +50,8 @@ router.get('/', asyncHandler(async (req: Request, res: Response) => {
     prisma.practiceItem.findMany({
       where,
       orderBy: { createdAt: 'desc' },
-      take: parseInt(limit as string),
-      skip: parseInt(offset as string),
+      take: limit,
+      skip: offset,
       include: {
         attempts: {
           orderBy: { createdAt: 'desc' },
@@ -57,8 +66,8 @@ router.get('/', asyncHandler(async (req: Request, res: Response) => {
     items,
     pagination: {
       total,
-      limit: parseInt(limit as string),
-      offset: parseInt(offset as string),
+      limit,
+      offset,
     },
   }))
 }))

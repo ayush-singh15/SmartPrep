@@ -31,6 +31,10 @@ const LANGUAGE_IDS: Record<string, number> = {
   'C++': 54,
 }
 
+const MAX_EXECUTIONS_PER_WINDOW = 20
+const EXECUTION_WINDOW_MS = 60 * 60 * 1000
+const executionBuckets = new Map<string, { count: number; resetAt: number }>()
+
 // ============================================
 // RUN CODE
 // ============================================
@@ -45,6 +49,24 @@ router.post('/run', validateBody(runCodeSchema), asyncHandler(async (req: Reques
 
   const { language, code, testCases } = req.body
   const source = code.trim()
+
+  const now = Date.now()
+  const bucket = executionBuckets.get(req.userId)
+  if (!bucket || bucket.resetAt <= now) {
+    executionBuckets.set(req.userId, { count: 1, resetAt: now + EXECUTION_WINDOW_MS })
+  } else if (bucket.count >= MAX_EXECUTIONS_PER_WINDOW) {
+    res.status(HttpStatus.TOO_MANY_REQUESTS).json(
+      createErrorResponse(
+        ErrorCodes.RATE_LIMITED,
+        'Code execution limit reached. Try again later.',
+        HttpStatus.TOO_MANY_REQUESTS,
+        { retryAfter: Math.ceil((bucket.resetAt - now) / 1000) }
+      )
+    )
+    return
+  } else {
+    bucket.count += 1
+  }
 
   if (source.length < 10) {
     res.json(successResponse({
