@@ -264,32 +264,91 @@ async function callGemini(
   throw new Error(lastError)
 }
 
+let cachedDiscoveredGroqModel: { model: string; expiresAt: number } | null = null
+
+async function discoverActiveGroqModel(apiKey: string): Promise<string | null> {
+  if (cachedDiscoveredGroqModel && cachedDiscoveredGroqModel.expiresAt > Date.now()) {
+    return cachedDiscoveredGroqModel.model
+  }
+  const res = await fetchWithTimeout(
+    'https://api.groq.com/openai/v1/models',
+    {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${apiKey}` },
+    },
+    8_000
+  )
+  if (!res.ok) return null
+  const data = (await res.json()) as { data?: Array<{ id?: string; active?: boolean }> }
+  const excluded = /(whisper|tts|guard|safeguard|prompt-guard|playai|orpheus|embed|vision-preview)/i
+  const candidates = (data.data || [])
+    .filter((m) => typeof m.id === 'string' && m.active !== false && !excluded.test(m.id))
+    .map((m) => m.id!)
+
+  const preferred =
+    candidates.find((id) => /llama-4|llama-3\.3-70b/i.test(id)) ||
+    candidates.find((id) => /llama-3|qwen|gpt-oss|mixtral|deepseek/i.test(id)) ||
+    candidates[0] ||
+    null
+
+  if (preferred) {
+    cachedDiscoveredGroqModel = { model: preferred, expiresAt: Date.now() + 60 * 60 * 1000 }
+  }
+  return preferred
+}
+
 async function callOpenAICompatible(
   endpoint: string,
   apiKey: string,
   model: string,
   systemPrompt: string,
-  req: MentorRequest
-): Promise<string> {
+  req: MentorRequest,
+  allowGroqDiscovery = false
+): Promise<{ text: string; modelUsed: string }> {
   const messages = [
     { role: 'system', content: systemPrompt },
     ...(req.history || []).slice(-8).map((h) => ({ role: h.role, content: h.text })),
     { role: 'user', content: req.message },
   ]
 
-  const res = await fetchWithTimeout(endpoint, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify({ model, messages, temperature: 0.4, max_tokens: 1400 }),
-  })
-  if (!res.ok) throw new Error(`LLM API ${res.status}`)
-  const data = (await res.json()) as any
-  const text = data?.choices?.[0]?.message?.content || ''
-  if (!text.trim()) throw new Error('Empty LLM response')
-  return text
+  const runOnce = async (targetModel: string) => {
+    const res = await fetchWithTimeout(
+      endpoint,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({ model: targetModel, messages, temperature: 0.4, max_tokens: 1400 }),
+      },
+      15_000
+    )
+    if (!res.ok) return { ok: false as const, status: res.status }
+    const data = (await res.json()) as any
+    const text = data?.choices?.[0]?.message?.content || ''
+    if (!text.trim()) throw new Error('Empty LLM response')
+    return { ok: true as const, text }
+  }
+
+  const firstModel =
+    allowGroqDiscovery && cachedDiscoveredGroqModel && cachedDiscoveredGroqModel.expiresAt > Date.now()
+      ? cachedDiscoveredGroqModel.model
+      : model
+
+  const first = await runOnce(firstModel)
+  if (first.ok) return { text: first.text, modelUsed: firstModel }
+
+  if (allowGroqDiscovery && first.status === 404) {
+    const discovered = await discoverActiveGroqModel(apiKey)
+    if (discovered && discovered !== firstModel) {
+      const retry = await runOnce(discovered)
+      if (retry.ok) return { text: retry.text, modelUsed: discovered }
+      throw new Error(`LLM API ${retry.status} (${discovered})`)
+    }
+  }
+
+  throw new Error(`LLM API ${first.status} (${firstModel})`)
 }
 
 function buildStructuredFallback(req: MentorRequest): { reply: string; suggestion: { title: string; topic: string } | null } {
@@ -334,25 +393,31 @@ export async function runMentorAgent(req: MentorRequest): Promise<MentorResult> 
       let raw = ''
       let modelUsed = target.model
       if (target.provider === 'groq') {
-        raw = await callOpenAICompatible(
+        const groqRes = await callOpenAICompatible(
           'https://api.groq.com/openai/v1/chat/completions',
           process.env.GROQ_API_KEY!,
           target.model,
           systemPrompt,
-          req
+          req,
+          true
         )
+        raw = groqRes.text
+        modelUsed = groqRes.modelUsed
       } else if (target.provider === 'gemini') {
         const geminiRes = await callGemini(systemPrompt, req, target.model)
         raw = geminiRes.text
         modelUsed = geminiRes.modelUsed
       } else if (target.provider === 'openai') {
-        raw = await callOpenAICompatible(
+        const openaiRes = await callOpenAICompatible(
           'https://api.openai.com/v1/chat/completions',
           process.env.OPENAI_API_KEY!,
           target.model,
           systemPrompt,
-          req
+          req,
+          false
         )
+        raw = openaiRes.text
+        modelUsed = openaiRes.modelUsed
       }
 
       const { cleanText, suggestion } = extractSuggestion(raw)
