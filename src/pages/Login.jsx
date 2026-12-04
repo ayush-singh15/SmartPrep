@@ -4,6 +4,7 @@ import { useApp } from '../hooks/AppContext'
 import { GOALS } from '../data/mockData'
 import { DEMO_ACCOUNTS, DEMO_PASSWORD, isValidEmail, isValidUsername } from '../services/auth'
 import ThemeToggle from '../components/ThemeToggle'
+import BrandLogo from '../components/BrandLogo'
 import { sound } from '../utils/sound'
 
 const HANDSHAKE = [
@@ -148,11 +149,11 @@ export default function Login() {
       <main className="sp-auth-shell">
         {/* ── Brand panel ── */}
         <section className="sp-auth-brand" aria-label="About SmartPrep">
-          <div className="sp-auth-logo">
-            <span className="material-symbols-outlined">terminal</span>
+          <div className="mb-4">
+            <BrandLogo size={48} showWordmark={false} />
           </div>
           <div className="mono sp-auth-kicker">SMARTPREP // YOUR CAREER WORKSPACE</div>
-          <h1 className="sp-auth-title">
+          <h1 className="sp-auth-title font-display">
             A clearer path<br /><span className="sp-auth-gradient-text">starts here.</span>
           </h1>
           <p className="sp-auth-sub">

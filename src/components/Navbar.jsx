@@ -1,29 +1,36 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { useApp } from '../hooks/AppContext'
 import ThemeToggle from './ThemeToggle'
+import HeroThemePicker from './HeroThemePicker'
+import BrandLogo from './BrandLogo'
 import { sound } from '../utils/sound'
 
-export default function Navbar() {
-  const { profile, progress, auth, logout } = useApp()
+export default function Navbar({ onOpenCommand } = {}) {
+  const { profile, progress, auth, logout, viewMode, setViewMode } = useApp()
   const navigate = useNavigate()
   const location = useLocation()
   const [menuOpen, setMenuOpen] = useState(false)
   const menuRef = useRef(null)
+  const sheetRef = useRef(null)
 
   useEffect(() => {
     if (!menuOpen) return
-    const close = (e) => { if (menuRef.current && !menuRef.current.contains(e.target)) setMenuOpen(false) }
+    const close = (e) => {
+      if (menuRef.current?.contains(e.target) || sheetRef.current?.contains(e.target)) return
+      setMenuOpen(false)
+    }
     const esc = (e) => { if (e.key === 'Escape') setMenuOpen(false) }
     document.addEventListener('mousedown', close)
     document.addEventListener('keydown', esc)
     return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc) }
   }, [menuOpen])
 
-  function handleSignOut() {
+  async function handleSignOut() {
     sound.playPop()
     setMenuOpen(false)
-    logout()
+    await logout()
     navigate('/login', { replace: true })
   }
 
@@ -42,69 +49,165 @@ export default function Navbar() {
   return (
     <header className="fixed top-0 inset-x-0 h-16 z-50 bg-[var(--surface)]/80 backdrop-blur-xl border-b border-[var(--border)] px-3 sm:px-6 shadow-[0_8px_30px_-18px_var(--primary-glow)]">
       <div className="h-full max-w-7xl mx-auto flex items-center justify-between gap-4">
-        {/* Brand */}
-        <div
+        {/* Brand — taps return cleanly to Landing Page */}
+        <button
+          type="button"
           onClick={() => {
             sound.playPop()
-            navigate('/dashboard')
+            navigate('/')
           }}
-          className="flex items-center gap-3 cursor-pointer shrink-0 select-none group"
+          title="Go to SmartPrep Landing Page"
+          className="flex items-center cursor-pointer shrink-0 text-left"
         >
-          <div className="w-8 h-8 rounded-lg bg-[var(--primary)] flex items-center justify-center text-white shadow-sm group-hover:scale-105 transition-transform">
-            <span className="material-symbols-outlined text-[19px]">terminal</span>
-          </div>
-          <div className="flex flex-col min-w-0">
-            <div className="mono text-sm font-bold text-[var(--primary)] leading-tight tracking-tight">
-              SmartPrep
-            </div>
-            <div className="text-[11px] text-[var(--on-surface-dim)] leading-none truncate font-medium">
-              {pageTitle}
-            </div>
-          </div>
-        </div>
+          <BrandLogo size={32} subtitle={pageTitle} compact />
+        </button>
 
         {/* Right Controls */}
-        <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
-          {/* Active Goal Pill (hidden on very small mobile) */}
-          <div className="hidden sm:flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--surface-mid)] border border-[var(--border)] text-xs shadow-inner">
-            <span className="w-2 h-2 rounded-full bg-[var(--primary)] animate-pulse" />
-            <span className="mono text-[var(--on-surface)] font-medium truncate max-w-[140px]">
+        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+          {/* Quick Command Palette Trigger */}
+          {onOpenCommand && (
+            <button
+              type="button"
+              onClick={() => {
+                sound.playPop()
+                onOpenCommand()
+              }}
+              className="sp-cmdk-trigger hidden md:inline-flex"
+              aria-label="Open quick command palette"
+            >
+              <span className="material-symbols-outlined text-[16px]">search</span>
+              <span>Quick jump</span>
+              <kbd className="sp-cmdk-kbd">Ctrl K</kbd>
+            </button>
+          )}
+          {/* Active Goal Pill (quiet chrome) */}
+          <div className="hidden sm:flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--surface-mid)] border border-[var(--border)] text-xs">
+            <span className="w-1.5 h-1.5 rounded-full bg-[var(--primary)]" />
+            <span className="text-[var(--on-surface)] font-medium truncate max-w-[140px]">
               {goalLabel}
             </span>
-            <span className="text-[var(--primary)] font-bold font-mono">
+            <span className="text-[var(--primary)] font-semibold font-mono">
               {progress?.overallPercent || 0}%
             </span>
           </div>
 
+          <HeroThemePicker />
           <ThemeToggle />
 
-          {/* Profile Avatar + account menu */}
+          {/* Profile Avatar + Account Menu (mobile bottom-sheet + desktop dropdown) */}
           <div className="relative" ref={menuRef}>
             <button
               id="account-menu-btn"
+              type="button"
               onClick={() => {
                 sound.playPop()
                 setMenuOpen(o => !o)
               }}
-              title="Account"
+              title="Account, Switch Account & Sign Out"
               aria-haspopup="menu"
               aria-expanded={menuOpen}
-              className="w-8 h-8 rounded-full bg-[var(--primary-gradient)] flex items-center justify-center text-white font-bold text-xs shadow-sm hover:ring-2 hover:ring-[var(--primary)]/40 transition-all"
+              className="inline-flex items-center gap-1 h-9 pl-1 pr-1.5 rounded-full border border-[var(--border)] bg-[var(--surface-mid)] hover:border-[var(--border-bright)] transition-all active:scale-95"
             >
-              {(profile?.name || 'A')[0].toUpperCase()}
+              <span className="w-7 h-7 rounded-full bg-[var(--primary-gradient)] flex items-center justify-center text-white font-bold text-xs shadow-sm">
+                {(profile?.name || 'A')[0].toUpperCase()}
+              </span>
+              <span className="material-symbols-outlined text-[16px] text-[var(--on-surface-dim)]">
+                expand_more
+              </span>
             </button>
-            {menuOpen && (
-              <div role="menu" className="sp-fadein absolute right-0 mt-2 w-60 rounded-xl border border-[var(--border)] bg-[var(--surface-low)] shadow-2xl overflow-hidden">
-                <div className="px-4 py-3 border-b border-[var(--border)]">
-                  <div className="text-sm font-semibold text-[var(--on-surface)] truncate">{profile?.name || 'Student'}</div>
-                  <div className="mono text-[11px] text-[var(--primary)] truncate font-semibold">
-                    {auth?.username ? `@${auth.username}` : (auth?.email || 'Student')}
+            {menuOpen && typeof document !== 'undefined' && createPortal(
+              <>
+                <div
+                  className="fixed inset-0 z-[110] bg-black/50 backdrop-blur-xs sm:bg-transparent sm:backdrop-blur-none"
+                  onClick={() => setMenuOpen(false)}
+                  aria-hidden="true"
+                />
+                <div
+                  ref={sheetRef}
+                  role="menu"
+                  className="sp-fadein sp-spatial-sheet fixed inset-x-3 bottom-4 sm:inset-x-auto sm:bottom-auto sm:top-[70px] sm:right-6 sm:w-64 rounded-2xl border border-[var(--border-bright)] shadow-2xl overflow-hidden z-[120]"
+                  style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
+                >
+                  <div className="sm:hidden w-10 h-1 rounded-full bg-[var(--on-surface-dim)]/30 mx-auto mt-2.5" />
+                  <div className="px-4 py-3 border-b border-[var(--border)] flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-sm font-semibold text-[var(--on-surface)] truncate">{profile?.name || 'Student'}</div>
+                      <div className="mono text-[11px] text-[var(--primary)] truncate font-semibold">
+                        {auth?.username ? `@${auth.username}` : (auth?.email || 'Student')}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setMenuOpen(false)}
+                      className="sm:hidden w-7 h-7 rounded-lg flex items-center justify-center text-[var(--on-surface-dim)]"
+                      aria-label="Close account menu"
+                    >
+                      <span className="material-symbols-outlined text-[18px]">close</span>
+                    </button>
+                  </div>
+
+                  {/* Prominent Switch Account & Sign Out actions — always visible on mobile */}
+                  <div className="grid grid-cols-2 gap-2 p-3 border-b border-[var(--border)] bg-[var(--surface-mid)]/45">
+                    <button
+                      id="menu-switch"
+                      type="button"
+                      role="menuitem"
+                      onClick={handleSignOut}
+                      className="flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--surface-low)]/80 text-xs font-semibold text-[var(--on-surface)] hover:border-[var(--border-bright)] transition-colors active:scale-95"
+                    >
+                      <span className="material-symbols-outlined text-[16px] text-[var(--primary)]">switch_account</span>
+                      <span>Switch</span>
+                    </button>
+                    <button
+                      id="menu-signout"
+                      type="button"
+                      role="menuitem"
+                      onClick={handleSignOut}
+                      className="flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg border border-[var(--error)]/40 bg-[var(--error-bg)] text-xs font-semibold text-[var(--error)] hover:bg-[var(--error)]/20 transition-colors active:scale-95"
+                    >
+                      <span className="material-symbols-outlined text-[16px]">logout</span>
+                      <span>Sign out</span>
+                    </button>
+                  </div>
+
+                  <div className="max-h-[46dvh] sm:max-h-none overflow-y-auto overscroll-contain">
+                    <MenuItem id="menu-landing" icon="public" label="Landing Page" onClick={() => { setMenuOpen(false); navigate('/') }} />
+                    <MenuItem id="menu-profile" icon="person" label="Profile & Settings" onClick={() => { setMenuOpen(false); navigate('/profile') }} />
+                    <MenuItem id="menu-goals" icon="explore" label="Career goals" onClick={() => { setMenuOpen(false); navigate('/goals') }} />
+                    <MenuItem id="menu-how" icon="help_outline" label="How it works" onClick={() => { setMenuOpen(false); navigate('/how-it-works') }} />
+                    <div className="px-4 py-2.5 border-t border-[var(--border)] bg-[var(--surface-mid)]/35">
+                      <div className="mono text-[10px] font-bold uppercase tracking-wider text-[var(--on-surface-dim)] mb-1.5">
+                        Display Mode
+                      </div>
+                      <div className="grid grid-cols-3 gap-1">
+                        {[
+                          { id: 'auto', label: 'Auto', icon: 'devices' },
+                          { id: 'mobile', label: 'Phone', icon: 'smartphone' },
+                          { id: 'desktop', label: 'Desktop', icon: 'desktop_windows' },
+                        ].map(m => (
+                          <button
+                            key={m.id}
+                            type="button"
+                            onClick={() => {
+                              sound.playPop()
+                              setViewMode(m.id)
+                            }}
+                            className={`flex items-center justify-center gap-1 py-1.5 px-1.5 rounded-lg text-[11px] font-semibold border transition-all active:scale-95 ${
+                              viewMode === m.id
+                                ? 'border-[var(--border-bright)] bg-[var(--primary-bg)] text-[var(--primary)]'
+                                : 'border-[var(--border)] bg-[var(--surface-low)]/75 text-[var(--on-surface-dim)]'
+                            }`}
+                          >
+                            <span className="material-symbols-outlined text-[14px]">{m.icon}</span>
+                            <span>{m.label}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                   </div>
                 </div>
-                <MenuItem id="menu-profile" icon="person" label="Profile & Settings" onClick={() => { setMenuOpen(false); navigate('/profile') }} />
-                <MenuItem id="menu-switch" icon="switch_account" label="Switch account" onClick={handleSignOut} />
-                <MenuItem id="menu-signout" icon="logout" label="Sign out" danger onClick={handleSignOut} />
-              </div>
+              </>,
+              document.body
             )}
           </div>
         </div>

@@ -185,9 +185,9 @@ export const runCodeSchema = z.object({
   code: z.string().min(10, 'Code is too short').max(20000, 'Code too large'),
   testCases: z.array(z.object({
     id: z.number(),
-    input: z.string().max(2000),
-    expected: z.string().max(2000),
-  })).max(10, 'Maximum 10 test cases'),
+    input: z.string().max(1000),
+    expected: z.string().max(1000),
+  })).max(5, 'Maximum 5 test cases'),
 })
 
 // ============================================

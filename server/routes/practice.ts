@@ -18,6 +18,13 @@ import { successResponse, createErrorResponse, ErrorCodes, HttpStatus } from '..
 import { runJudge0 } from '../services/code-runner.js'
 
 const router = Router()
+const MAX_PAGE_SIZE = 50
+const MAX_PAGE_OFFSET = 100_000
+
+function boundedPage(value: unknown, fallback: number, maximum: number) {
+  const parsed = Number.parseInt(String(value ?? fallback), 10)
+  return Number.isFinite(parsed) ? Math.min(Math.max(parsed, 0), maximum) : fallback
+}
 
 // ============================================
 // LIST PRACTICE QUESTIONS
@@ -31,7 +38,9 @@ router.get('/', asyncHandler(async (req: Request, res: Response) => {
     return
   }
 
-  const { topic, status, limit = '50', offset = '0' } = req.query
+  const { topic, status } = req.query
+  const limit = Math.max(1, boundedPage(req.query.limit, 50, MAX_PAGE_SIZE))
+  const offset = boundedPage(req.query.offset, 0, MAX_PAGE_OFFSET)
 
   const where: any = { userId: req.userId }
   if (topic) where.topic = topic
@@ -41,8 +50,8 @@ router.get('/', asyncHandler(async (req: Request, res: Response) => {
     prisma.practiceItem.findMany({
       where,
       orderBy: { createdAt: 'desc' },
-      take: parseInt(limit as string),
-      skip: parseInt(offset as string),
+      take: limit,
+      skip: offset,
       include: {
         attempts: {
           orderBy: { createdAt: 'desc' },
@@ -57,8 +66,8 @@ router.get('/', asyncHandler(async (req: Request, res: Response) => {
     items,
     pagination: {
       total,
-      limit: parseInt(limit as string),
-      offset: parseInt(offset as string),
+      limit,
+      offset,
     },
   }))
 }))
@@ -315,12 +324,21 @@ router.post('/review', validateBody(reviewSolutionSchema), asyncHandler(async (r
       data: { status: 'DONE', solvedAt: new Date() },
     })
 
-    // Update gamification
+    // Update gamification consistently with the /practice/solve endpoint.
     const gamification = await prisma.gamification.findUnique({ where: { userId: req.userId } })
     if (gamification) {
-      // ... (same badge logic as /solve endpoint)
+      const today = new Date()
+      today.setHours(0, 0, 0, 0)
+      const yesterday = new Date(today)
+      yesterday.setDate(today.getDate() - 1)
+      const lastSolved = gamification.lastSolvedDate ? new Date(gamification.lastSolvedDate) : null
+      if (lastSolved) lastSolved.setHours(0, 0, 0, 0)
+      const newStreak = !lastSolved ? 1 : lastSolved.getTime() === yesterday.getTime() ? gamification.streak + 1 : lastSolved.getTime() === today.getTime() ? gamification.streak : 1
+      const solvedCount = gamification.solvedCount + 1
+      const badgeRules = [{ id: 'first-solve', condition: solvedCount >= 1 }, { id: 'ten-solves', condition: solvedCount >= 10 }, { id: 'fifty-solves', condition: solvedCount >= 50 }, { id: 'seven-day-streak', condition: newStreak >= 7 }, { id: 'thirty-day-streak', condition: newStreak >= 30 }]
+      const newBadges = badgeRules.filter(badge => badge.condition && !gamification.badges.includes(badge.id)).map(badge => badge.id)
+      await prisma.gamification.update({ where: { userId: req.userId }, data: { xp: gamification.xp + 40, solvedCount, lastSolvedDate: new Date(), streak: newStreak, bestStreak: Math.max(gamification.bestStreak, newStreak), badges: [...gamification.badges, ...newBadges] } })
     }
-
     await prisma.activity.create({
       data: {
         userId: req.userId,

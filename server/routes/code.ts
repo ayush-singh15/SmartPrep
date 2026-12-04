@@ -10,6 +10,8 @@ import { successResponse, createErrorResponse, ErrorCodes, HttpStatus } from '..
 import { runJudge0 } from '../services/code-runner.js'
 
 const router = Router()
+const MAX_HISTORY_LIMIT = 50
+const MAX_HISTORY_OFFSET = 100_000
 
 // ============================================
 // LANGUAGE PATTERNS (basic validation)
@@ -29,6 +31,10 @@ const LANGUAGE_IDS: Record<string, number> = {
   'C++': 54,
 }
 
+const MAX_EXECUTIONS_PER_WINDOW = 20
+const EXECUTION_WINDOW_MS = 60 * 60 * 1000
+const executionBuckets = new Map<string, { count: number; resetAt: number }>()
+
 // ============================================
 // RUN CODE
 // ============================================
@@ -43,6 +49,24 @@ router.post('/run', validateBody(runCodeSchema), asyncHandler(async (req: Reques
 
   const { language, code, testCases } = req.body
   const source = code.trim()
+
+  const now = Date.now()
+  const bucket = executionBuckets.get(req.userId)
+  if (!bucket || bucket.resetAt <= now) {
+    executionBuckets.set(req.userId, { count: 1, resetAt: now + EXECUTION_WINDOW_MS })
+  } else if (bucket.count >= MAX_EXECUTIONS_PER_WINDOW) {
+    res.status(HttpStatus.TOO_MANY_REQUESTS).json(
+      createErrorResponse(
+        ErrorCodes.RATE_LIMITED,
+        'Code execution limit reached. Try again later.',
+        HttpStatus.TOO_MANY_REQUESTS,
+        { retryAfter: Math.ceil((bucket.resetAt - now) / 1000) }
+      )
+    )
+    return
+  } else {
+    bucket.count += 1
+  }
 
   if (source.length < 10) {
     res.json(successResponse({
@@ -119,14 +143,21 @@ router.get('/history', asyncHandler(async (req: Request, res: Response) => {
     return
   }
 
-  const { limit = '20', offset = '0' } = req.query
+  const requestedLimit = Number.parseInt(String(req.query.limit ?? '20'), 10)
+  const requestedOffset = Number.parseInt(String(req.query.offset ?? '0'), 10)
+  const limit = Number.isFinite(requestedLimit)
+    ? Math.min(Math.max(requestedLimit, 1), MAX_HISTORY_LIMIT)
+    : 20
+  const offset = Number.isFinite(requestedOffset)
+    ? Math.min(Math.max(requestedOffset, 0), MAX_HISTORY_OFFSET)
+    : 0
 
   const [executions, total] = await Promise.all([
     prisma.codeExecution.findMany({
       where: { userId: req.userId },
       orderBy: { createdAt: 'desc' },
-      take: parseInt(limit as string),
-      skip: parseInt(offset as string),
+      take: limit,
+      skip: offset,
     }),
     prisma.codeExecution.count({ where: { userId: req.userId } }),
   ])
@@ -135,8 +166,8 @@ router.get('/history', asyncHandler(async (req: Request, res: Response) => {
     executions,
     pagination: {
       total,
-      limit: parseInt(limit as string),
-      offset: parseInt(offset as string),
+      limit,
+      offset,
     },
   }))
 }))

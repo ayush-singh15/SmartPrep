@@ -7,6 +7,8 @@ import { authService, AuthSession } from '../services/auth'
 import { getItem, setItem, STORAGE_KEYS } from '../utils/storage'
 import { sound } from '../utils/sound'
 import { triggerConfetti } from '../utils/confetti'
+import { DEFAULT_HERO_THEME, HeroThemeId, isHeroThemeId } from '../data/heroThemes'
+import { GOALS as MOCK_GOALS, BACKEND_ROADMAP, OTHER_ROADMAPS } from '../data/mockData'
 
 // ============================================
 // TYPES
@@ -71,9 +73,15 @@ interface AppContextValue {
   // Weak Areas
   weakAreas: WeakArea[]
 
-  // Theme
+  // Theme & Viewport Mode
   theme: 'light' | 'dark'
   toggleTheme: () => void
+  heroTheme: HeroThemeId
+  setHeroTheme: (id: HeroThemeId) => void
+  fxEnabled: boolean
+  toggleFx: () => void
+  viewMode: 'auto' | 'mobile' | 'desktop'
+  setViewMode: (mode: 'auto' | 'mobile' | 'desktop') => void
 
   // Backend Status
   backendStatus: 'online' | 'offline' | 'checking'
@@ -188,6 +196,15 @@ export function AppProvider({ children }: AppProviderProps) {
   const [gamification, setGamification] = useState<Gamification | null>(() => getItem(STORAGE_KEYS.GAMIFICATION, DEFAULT_GAMIFICATION))
   const [weakAreas, setWeakAreas] = useState<WeakArea[]>([])
   const [theme, setTheme] = useState<'light' | 'dark'>(() => getItem(STORAGE_KEYS.THEME, 'dark'))
+  const [heroTheme, setHeroThemeState] = useState<HeroThemeId>(() => {
+    const saved = getItem<string>('smartprep_hero_theme' as any, DEFAULT_HERO_THEME)
+    return isHeroThemeId(saved) ? saved : DEFAULT_HERO_THEME
+  })
+  const [fxEnabled, setFxEnabled] = useState<boolean>(() => getItem<boolean>('smartprep_fx_enabled' as any, true))
+  const [viewMode, setViewModeState] = useState<'auto' | 'mobile' | 'desktop'>(() => {
+    const saved = getItem<string>('smartprep_view_mode' as any, 'auto')
+    return saved === 'mobile' || saved === 'desktop' ? saved : 'auto'
+  })
   const [backendStatus, setBackendStatus] = useState<'online' | 'offline' | 'checking'>('checking')
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -213,6 +230,33 @@ export function AppProvider({ children }: AppProviderProps) {
       html.classList.remove('light')
     }
   }, [theme])
+
+  // Hero theme & interactive FX effect
+  useEffect(() => {
+    document.documentElement.dataset.hero = heroTheme
+  }, [heroTheme])
+
+  const setHeroTheme = useCallback((id: HeroThemeId) => {
+    setHeroThemeState(id)
+    setItem('smartprep_hero_theme' as any, id)
+  }, [])
+
+  const toggleFx = useCallback(() => {
+    setFxEnabled((prev) => {
+      const next = !prev
+      setItem('smartprep_fx_enabled' as any, next)
+      return next
+    })
+  }, [])
+
+  useEffect(() => {
+    document.documentElement.dataset.viewMode = viewMode
+  }, [viewMode])
+
+  const setViewMode = useCallback((mode: 'auto' | 'mobile' | 'desktop') => {
+    setViewModeState(mode)
+    setItem('smartprep_view_mode' as any, mode)
+  }, [])
 
   // Initialize: load goals and sync with backend
   useEffect(() => {
@@ -398,43 +442,57 @@ export function AppProvider({ children }: AppProviderProps) {
   // ============================================
 
   const selectGoal = useCallback(async (goalId: string) => {
-    const goal = goals.find(g => g.id === goalId)
-    if (!goal) throw new Error('Goal not found')
+    const apiGoal = goals.find(g => g.id === goalId)
+    const fallbackGoal = MOCK_GOALS.find((g: any) => g.id === goalId)
+    const goalTitle = apiGoal?.title || fallbackGoal?.title || goalId
+    const fallbackStages = goalId === 'backend-developer'
+      ? BACKEND_ROADMAP
+      : ((OTHER_ROADMAPS as Record<string, any>)[goalId] || [])
+    const firstStageId = apiGoal?.stages?.[0]?.id || fallbackStages?.[0]?.id || 'stage-01'
 
     sound.playPop()
 
+    // Apply immediately to local state & storage so Dashboard, Roadmap, Navbar, and Practice update at once
+    const newProgress: Progress = {
+      ...(progress || DEFAULT_PROGRESS),
+      goalId,
+      currentStageId: firstStageId,
+      completedStages: [],
+      overallPercent: 0,
+      masteredTopics: [],
+    }
+    setProgress(newProgress)
+    setItem(STORAGE_KEYS.PROGRESS, newProgress)
+
+    const nextProfile: Profile = { ...(profile || DEFAULT_PROFILE), currentGoalId: goalId }
+    setProfile(nextProfile)
+    setItem(STORAGE_KEYS.PROFILE, nextProfile)
+
+    const newActivity: Activity = {
+      id: Date.now().toString(),
+      userId: auth?.userId || '',
+      text: `Switched Career Goal: ${goalTitle}`,
+      time: 'Just now',
+      color: 'primary',
+      createdAt: new Date().toISOString(),
+    }
+    setActivity(prev => {
+      const next = [newActivity, ...prev].slice(0, 10)
+      setItem(STORAGE_KEYS.ACTIVITY, next)
+      return next
+    })
+
+    // Sync to Neon backend in the background
     try {
       await api.selectGoal(goalId)
-
-      // Reset progress for new goal
-      const newProgress: Progress = {
-        ...DEFAULT_PROGRESS,
-        goalId,
-        currentStageId: goal.stages?.[0]?.id || '',
+      await api.updateProfile({ currentGoalId: goalId })
+      if (user) {
+        authService.updateUser({ profile: { ...user.profile, currentGoalId: goalId } as any })
       }
-      setProgress(newProgress)
-      setItem(STORAGE_KEYS.PROGRESS, newProgress)
-
-      // Update profile
-      await updateProfile({ currentGoalId: goalId })
-
-      // Log activity
-      const newActivity: Activity = {
-        id: Date.now().toString(),
-        userId: auth?.userId || '',
-        text: `Selected Career Goal: ${goal.title}`,
-        time: 'Just now',
-        color: 'primary',
-        createdAt: new Date().toISOString(),
-      }
-      setActivity(prev => [newActivity, ...prev].slice(0, 10))
-      setItem(STORAGE_KEYS.ACTIVITY, [newActivity, ...activity].slice(0, 10))
-
     } catch (err) {
-      console.warn('Goal selection sync failed:', err)
-      // Local fallback still works
+      console.warn('Goal selection backend sync failed (local state applied):', err)
     }
-  }, [goals, auth, updateProfile, activity])
+  }, [goals, progress, profile, auth, user])
 
   const completeStage = useCallback(async (stageId: string) => {
     if (!progress || progress.completedStages?.includes(stageId)) return
@@ -860,6 +918,12 @@ export function AppProvider({ children }: AppProviderProps) {
       // Theme
       theme,
       toggleTheme,
+      heroTheme,
+      setHeroTheme,
+      fxEnabled,
+      toggleFx,
+      viewMode,
+      setViewMode,
 
       // Backend
       backendStatus,

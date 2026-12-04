@@ -66,3 +66,11 @@ __pycache__/
 scratch_analysis.json
 smartprep_*.png
 .neon
+
+# Agent bridge runtime state (keep bridge.mjs and PROTOCOL.md tracked)
+.agent-bridge/inbox/
+.agent-bridge/archive/
+.agent-bridge/tasks/
+.agent-bridge/state.json
+.agent-bridge/SUMMARY.md
+.agent-bridge/codex-last-*.txt

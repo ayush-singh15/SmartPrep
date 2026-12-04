@@ -233,12 +233,13 @@ export interface WeeklyStats {
 
 class ApiClient {
   private baseUrl: string
+  private refreshPromise: Promise<ApiResponse<{ user: User; accessToken: string }>> | null = null
 
   constructor(baseUrl: string) {
     this.baseUrl = baseUrl
   }
 
-  private async request<T>(endpoint: string, options: RequestInit = {}): Promise<ApiResponse<T>> {
+  private async request<T>(endpoint: string, options: RequestInit = {}, allowRefresh = true): Promise<ApiResponse<T>> {
     const url = `${this.baseUrl}${endpoint}`
 
     const config: RequestInit = {
@@ -263,6 +264,17 @@ class ApiClient {
       const data: ApiResponse<T> = await response.json()
 
       if (!response.ok) {
+        if (response.status === 401 && allowRefresh && !endpoint.startsWith('/auth/')) {
+          if (!this.refreshPromise) {
+            this.refreshPromise = this.request<{ user: User; accessToken: string }>('/auth/refresh', {
+              method: 'POST',
+            }, false).finally(() => {
+              this.refreshPromise = null
+            })
+          }
+          await this.refreshPromise
+          return this.request<T>(endpoint, options, false)
+        }
         // Create error with status code
         const error = new Error(data.message || data.error || `HTTP ${response.status}`)
         ;(error as any).status = response.status

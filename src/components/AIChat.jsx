@@ -1,170 +1,430 @@
 import { useState, useRef, useEffect } from 'react'
 import { useApp } from '../hooks/AppContext'
 import { getAIResponse } from '../utils/aiEngine'
+import { sound } from '../utils/sound'
 
-const QUICK_PROMPTS = [
-  'What should I focus on today?',
-  'I missed a few days — help me restart',
-  'What should I learn after this?',
-  'Give me a quick practice set',
-  'Which topics need attention?',
-  'How am I progressing?',
+const API_BASE = import.meta.env.DEV ? 'http://localhost:5000/api' : '/api'
+
+const MODES = [
+  { id: 'dsa', label: 'DSA Solver', icon: 'code', placeholder: 'Ask any DSA problem (e.g. "Solve LRU Cache in O(1)" or "Explain DP on grids")...' },
+  { id: 'debug', label: 'Debug Code', icon: 'bug_report', placeholder: 'Paste your buggy code and error message to pinpoint the exact fix...' },
+  { id: 'coach', label: 'Study Coach', icon: 'school', placeholder: 'Ask for a study plan, weak-topic drill, or mock interview question...' },
 ]
 
-function formatMessage(text) {
-  // Bold **text**
-  let out = text.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-  // Italic *text*
-  out = out.replace(/\*(.+?)\*/g, '<em>$1</em>')
-  // Lines starting with ✅ → green, ⚠️ → yellow, 🔒 → dim, 🔄 → primary
-  out = out.replace(/^(✅.+)$/gm, '<span style="color:var(--tertiary)">$1</span>')
-  out = out.replace(/^(⚠️.+)$/gm, '<span style="color:var(--warning)">$1</span>')
-  out = out.replace(/^(🔒.+)$/gm, '<span style="color:var(--secondary)">$1</span>')
-  out = out.replace(/^(🔄.+)$/gm, '<span style="color:var(--primary)">$1</span>')
-  out = out.replace(/→/g, '<span style="color:var(--primary)">→</span>')
-  out = out.split('\n').map(l => l || '<br/>').join('<br/>')
-  return out
+const MODE_PROMPTS = {
+  dsa: [
+    'Solve LRU Cache in O(1) with step-by-step code',
+    'Explain Sliding Window vs Two Pointers with an example',
+    'Walk me through Two Sum optimal approach & edge cases',
+    'How do I recognize when to use Dynamic Programming?',
+  ],
+  debug: [
+    'Why does my Binary Search loop forever on 2 elements?',
+    'Help me fix Time Limit Exceeded on a nested-loop subarray solution',
+    'Review my recursion base case for tree traversal',
+  ],
+  coach: [
+    'Build my 45-minute study plan for today',
+    'Ask me a Backend / System Design mock interview question',
+    'I missed a few days — help me catch up without burnout',
+    'Which weak topics should I fix first?',
+  ],
+}
+
+const LANGUAGES = ['JavaScript', 'Python', 'Java', 'C++']
+
+// Safe React Markdown + Fenced Code Block renderer (Zero dangerouslySetInnerHTML / Zero XSS)
+function renderInline(line, keyPrefix) {
+  const parts = line.split(/(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)/g)
+  return parts.map((part, idx) => {
+    const key = `${keyPrefix}-${idx}`
+    if (part.startsWith('**') && part.endsWith('**')) {
+      return <strong key={key} className="font-semibold text-[var(--on-surface)]">{part.slice(2, -2)}</strong>
+    }
+    if (part.startsWith('`') && part.endsWith('`')) {
+      return (
+        <code
+          key={key}
+          className="mono text-[12px] px-1.5 py-0.5 rounded bg-[var(--surface)] border border-[var(--border)] text-[var(--primary)]"
+        >
+          {part.slice(1, -1)}
+        </code>
+      )
+    }
+    if (part.startsWith('*') && part.endsWith('*')) {
+      return <em key={key}>{part.slice(1, -1)}</em>
+    }
+    return <span key={key}>{part}</span>
+  })
+}
+
+function CodeBlock({ lang, code }) {
+  const [copied, setCopied] = useState(false)
+  function handleCopy() {
+    navigator.clipboard?.writeText(code).catch(() => {})
+    setCopied(true)
+    setTimeout(() => setCopied(false), 1600)
+  }
+  return (
+    <div className="my-2.5 rounded-xl overflow-hidden border border-[var(--border)] bg-[#0d1117]">
+      <div className="flex items-center justify-between px-3 py-1.5 bg-white/[0.04] border-b border-white/[0.08] text-[11px] text-slate-300">
+        <span className="mono font-semibold uppercase tracking-wide">{lang || 'code'}</span>
+        <button
+          type="button"
+          onClick={handleCopy}
+          className="inline-flex items-center gap-1 text-[11px] text-slate-300 hover:text-white transition-colors"
+        >
+          <span className="material-symbols-outlined text-[14px]">{copied ? 'check' : 'content_copy'}</span>
+          <span>{copied ? 'Copied' : 'Copy'}</span>
+        </button>
+      </div>
+      <pre className="p-3 overflow-x-auto text-[12px] leading-relaxed mono text-slate-100 m-0">
+        <code>{code}</code>
+      </pre>
+    </div>
+  )
+}
+
+function SafeMentorMessage({ text }) {
+  const blocks = []
+  const regex = /```([a-zA-Z0-9+#-]*)\n([\s\S]*?)```/g
+  let lastIndex = 0
+  let match
+
+  while ((match = regex.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      blocks.push({ type: 'text', content: text.slice(lastIndex, match.index) })
+    }
+    blocks.push({ type: 'code', lang: match[1] || 'code', content: match[2].trimEnd() })
+    lastIndex = regex.lastIndex
+  }
+  if (lastIndex < text.length) {
+    blocks.push({ type: 'text', content: text.slice(lastIndex) })
+  }
+
+  return (
+    <div className="space-y-1.5 text-[13px] leading-relaxed">
+      {blocks.map((block, bIdx) => {
+        if (block.type === 'code') {
+          return <CodeBlock key={`b-${bIdx}`} lang={block.lang} code={block.content} />
+        }
+        return block.content.split('\n').map((line, lIdx) => {
+          const trimmed = line.trim()
+          if (!trimmed) return <div key={`b-${bIdx}-l-${lIdx}`} className="h-1.5" />
+          if (trimmed.startsWith('- ') || trimmed.startsWith('• ')) {
+            return (
+              <div key={`b-${bIdx}-l-${lIdx}`} className="flex items-start gap-2 pl-1">
+                <span className="text-[var(--primary)] mt-0.5">•</span>
+                <span className="flex-1">{renderInline(trimmed.slice(2), `${bIdx}-${lIdx}`)}</span>
+              </div>
+            )
+          }
+          return <p key={`b-${bIdx}-l-${lIdx}`} className="m-0">{renderInline(line, `${bIdx}-${lIdx}`)}</p>
+        })
+      })}
+    </div>
+  )
 }
 
 export default function AIChat() {
-  const { progress, profile, practice, attempts } = useApp()
+  const { auth, progress, profile, practice, attempts, addPracticeQuestion } = useApp()
+  const [mode, setMode] = useState('dsa')
+  const [hintFirst, setHintFirst] = useState(false)
+  const [language, setLanguage] = useState('JavaScript')
+  const [providerInfo, setProviderInfo] = useState(null)
+  const [addedTitles, setAddedTitles] = useState({})
   const [messages, setMessages] = useState([
     {
-      id: 1, role: 'assistant',
-      text: getAIResponse('', progress || {}, profile || {}, practice || [], attempts || []),
+      id: 1,
+      role: 'assistant',
+      text:
+        'I’m your **SmartPrep Technical Mentor**. Pick a mode above — **DSA Solver**, **Debug Code**, or **Study Coach** — and ask any complex coding, algorithm, or career-prep question.',
       time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-    }
+    },
   ])
   const [input, setInput] = useState('')
   const [typing, setTyping] = useState(false)
   const bottomRef = useRef(null)
 
-  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }) }, [messages])
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
+  }, [messages, typing])
 
-  function sendMessage(text) {
-    if (!text.trim()) return
-    const userMsg = { id: Date.now(), role: 'user', text, time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }
-    setMessages(m => [...m, userMsg])
+  useEffect(() => {
+    const headers = auth?.token ? { Authorization: `Bearer ${auth.token}` } : {}
+    fetch(`${API_BASE}/ai/status`, { headers, credentials: 'include' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((res) => {
+        if (res?.success && res.data) setProviderInfo(res.data)
+      })
+      .catch(() => {})
+  }, [auth?.token])
+
+  async function sendMessage(text) {
+    const clean = text.trim()
+    if (!clean || typing) return
+    sound.playPop()
+
+    const userMsg = {
+      id: Date.now(),
+      role: 'user',
+      text: clean,
+      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    }
+    const recentHistory = messages.slice(-8).map((m) => ({ role: m.role, text: m.text }))
+    setMessages((m) => [...m, userMsg])
     setInput('')
     setTyping(true)
-    setTimeout(() => {
-      const reply = getAIResponse(text, progress, profile, practice, attempts)
-      setMessages(m => [...m, { id: Date.now() + 1, role: 'assistant', text: reply, time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }])
+
+    try {
+      const headers = {
+        'Content-Type': 'application/json',
+        ...(auth?.token ? { Authorization: `Bearer ${auth.token}` } : {}),
+      }
+      const res = await fetch(`${API_BASE}/ai/kernel`, {
+        method: 'POST',
+        headers,
+        credentials: 'include',
+        body: JSON.stringify({
+          message: clean,
+          mode,
+          hintFirst,
+          language,
+          history: recentHistory,
+        }),
+      })
+      const json = await res.json()
+      if (res.ok && json?.success && json.data?.reply) {
+        setProviderInfo({
+          configured: json.data.provider !== 'local-fallback',
+          provider: json.data.provider,
+          model: json.data.model,
+        })
+        setMessages((m) => [
+          ...m,
+          {
+            id: Date.now() + 1,
+            role: 'assistant',
+            text: json.data.reply,
+            provider: json.data.provider,
+            suggestedPractice: json.data.suggestedPractice || null,
+            time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          },
+        ])
+      } else {
+        throw new Error(json?.message || 'Fallback')
+      }
+    } catch {
+      const reply = getAIResponse(clean, progress || {}, profile || {}, practice || [], attempts || [])
+      setMessages((m) => [
+        ...m,
+        {
+          id: Date.now() + 1,
+          role: 'assistant',
+          text: reply,
+          provider: 'local-fallback',
+          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        },
+      ])
+    } finally {
       setTyping(false)
-    }, 800 + Math.random() * 600)
+    }
   }
 
+  function handleAddSuggested(suggestion) {
+    if (!suggestion?.title) return
+    sound.playSuccess()
+    addPracticeQuestion({
+      title: suggestion.title,
+      topic: suggestion.topic || 'Mentor Pick',
+      source: 'SmartPrep Mentor',
+      url: `https://leetcode.com/problemset/?search=${encodeURIComponent(suggestion.title)}`,
+    })
+    setAddedTitles((prev) => ({ ...prev, [suggestion.title]: true }))
+  }
+
+  const activeModeMeta = MODES.find((m) => m.id === mode) || MODES[0]
+  const prompts = MODE_PROMPTS[mode] || MODE_PROMPTS.dsa
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
-      {/* Messages */}
-      <div style={{ flex: 1, overflowY: 'auto', padding: '12px 0', display: 'flex', flexDirection: 'column', gap: 12 }}>
-        {messages.map(msg => (
-          <div key={msg.id} style={{
-            display: 'flex',
-            flexDirection: msg.role === 'user' ? 'row-reverse' : 'row',
-            gap: 8, alignItems: 'flex-end',
-          }} className="sp-fadein">
+    <div className="flex flex-col h-full min-h-0">
+      {/* Mentor Controls Bar */}
+      <div className="flex items-center justify-between gap-2 flex-wrap pb-3 border-b border-[var(--border)]">
+        <div className="flex items-center gap-1.5 flex-wrap">
+          {MODES.map((m) => {
+            const active = m.id === mode
+            return (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => {
+                  sound.playPop()
+                  setMode(m.id)
+                }}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
+                  active
+                    ? 'border-[var(--border-bright)] bg-[var(--primary-bg)] text-[var(--primary)]'
+                    : 'border-[var(--border)] bg-[var(--surface-mid)]/60 text-[var(--on-surface-dim)] hover:text-[var(--on-surface)]'
+                }`}
+              >
+                <span className="material-symbols-outlined text-[15px]">{m.icon}</span>
+                <span>{m.label}</span>
+              </button>
+            )
+          })}
+        </div>
+
+        <div className="flex items-center gap-2 flex-wrap">
+          {mode === 'dsa' && (
+            <button
+              type="button"
+              onClick={() => {
+                sound.playPop()
+                setHintFirst((v) => !v)
+              }}
+              className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
+                hintFirst
+                  ? 'border-[var(--border-bright)] bg-[var(--primary-bg)] text-[var(--primary)]'
+                  : 'border-[var(--border)] bg-[var(--surface-mid)]/60 text-[var(--on-surface-dim)]'
+              }`}
+              title="Socratic mode: give progressive hints before full code"
+            >
+              Hint-first: {hintFirst ? 'ON' : 'OFF'}
+            </button>
+          )}
+
+          <select
+            value={language}
+            onChange={(e) => setLanguage(e.target.value)}
+            aria-label="Preferred coding language"
+            className="px-2.5 py-1 rounded-lg text-[11px] font-semibold border border-[var(--border)] bg-[var(--surface-mid)] text-[var(--on-surface)] outline-none"
+          >
+            {LANGUAGES.map((lang) => (
+              <option key={lang} value={lang}>
+                {lang}
+              </option>
+            ))}
+          </select>
+
+          {providerInfo && (
+            <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono border border-[var(--border)] bg-[var(--surface-mid)]/70 text-[var(--on-surface-dim)]">
+              <span
+                className="w-1.5 h-1.5 rounded-full"
+                style={{ backgroundColor: providerInfo.configured ? 'var(--primary)' : 'var(--warning)' }}
+              />
+              {providerInfo.configured ? `Live LLM · ${providerInfo.provider}` : 'Local Mentor'}
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* Messages Stream */}
+      <div className="flex-1 overflow-y-auto py-3 space-y-3 min-h-0">
+        {messages.map((msg) => (
+          <div
+            key={msg.id}
+            className={`flex gap-2.5 items-end sp-fadein ${msg.role === 'user' ? 'flex-row-reverse' : 'flex-row'}`}
+          >
             {msg.role === 'assistant' && (
-              <div style={{
-                width: 28, height: 28, borderRadius: 6, flexShrink: 0,
-                backgroundColor: 'var(--primary)', display: 'flex', alignItems: 'center', justifyContent: 'center',
-              }}>
-                <span className="material-symbols-outlined" style={{ fontSize: 15, color: '#fff' }}>memory</span>
+              <div className="w-7 h-7 rounded-lg shrink-0 bg-[var(--primary)] flex items-center justify-center text-white">
+                <span className="material-symbols-outlined text-[16px]">school</span>
               </div>
             )}
-            <div style={{
-              maxWidth: '80%',
-              backgroundColor: msg.role === 'user' ? 'var(--primary)' : 'var(--surface-mid)',
-              color: msg.role === 'user' ? '#fff' : 'var(--on-surface)',
-              border: msg.role === 'user' ? 'none' : '1px solid var(--border)',
-              borderRadius: msg.role === 'user' ? '12px 12px 2px 12px' : '12px 12px 12px 2px',
-              padding: '8px 12px',
-            }}>
+            <div
+              className={`max-w-[88%] sm:max-w-[82%] rounded-2xl px-3.5 py-2.5 ${
+                msg.role === 'user'
+                  ? 'bg-[var(--primary)] text-white rounded-br-sm'
+                  : 'bg-[var(--surface-mid)]/85 text-[var(--on-surface)] border border-[var(--border)] rounded-bl-sm'
+              }`}
+            >
+              {msg.role === 'user' ? (
+                <p className="text-[13px] leading-relaxed whitespace-pre-wrap m-0">{msg.text}</p>
+              ) : (
+                <SafeMentorMessage text={msg.text} />
+              )}
+
+              {msg.suggestedPractice && (
+                <div className="mt-2.5 pt-2 border-t border-[var(--border)] flex items-center justify-between gap-2 flex-wrap">
+                  <span className="text-[11px] text-[var(--on-surface-dim)]">
+                    Recommended: <strong className="text-[var(--on-surface)]">{msg.suggestedPractice.title}</strong>
+                  </span>
+                  <button
+                    type="button"
+                    disabled={!!addedTitles[msg.suggestedPractice.title]}
+                    onClick={() => handleAddSuggested(msg.suggestedPractice)}
+                    className="sp-btn-secondary inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold"
+                  >
+                    <span className="material-symbols-outlined text-[14px]">
+                      {addedTitles[msg.suggestedPractice.title] ? 'check_circle' : 'add_circle'}
+                    </span>
+                    <span>
+                      {addedTitles[msg.suggestedPractice.title] ? 'Added to queue' : 'Add to Practice Queue'}
+                    </span>
+                  </button>
+                </div>
+              )}
+
               <div
-                style={{ fontSize: '0.8125rem', lineHeight: 1.6 }}
-                dangerouslySetInnerHTML={{ __html: formatMessage(msg.text) }}
-              />
-              <div style={{ fontSize: '0.625rem', color: msg.role === 'user' ? 'rgba(255,255,255,0.6)' : 'var(--on-surface-dim)', marginTop: 4 }}>
+                className={`text-[10px] mt-1.5 ${
+                  msg.role === 'user' ? 'text-white/70 text-right' : 'text-[var(--on-surface-dim)]'
+                }`}
+              >
                 {msg.time}
               </div>
             </div>
           </div>
         ))}
+
         {typing && (
-          <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
-            <div style={{
-              width: 28, height: 28, borderRadius: 6,
-              backgroundColor: 'var(--primary)', display: 'flex', alignItems: 'center', justifyContent: 'center',
-            }}>
-              <span className="material-symbols-outlined" style={{ fontSize: 15, color: '#fff' }}>memory</span>
+          <div className="flex gap-2.5 items-end">
+            <div className="w-7 h-7 rounded-lg bg-[var(--primary)] flex items-center justify-center text-white">
+              <span className="material-symbols-outlined text-[16px]">school</span>
             </div>
-            <div style={{
-              backgroundColor: 'var(--surface-mid)', border: '1px solid var(--border)',
-              borderRadius: '12px 12px 12px 2px', padding: '10px 14px',
-              display: 'flex', gap: 4, alignItems: 'center',
-            }}>
-              {[0, 150, 300].map(d => (
-                <div key={d} style={{
-                  width: 6, height: 6, borderRadius: '50%',
-                  backgroundColor: 'var(--primary)', animationDelay: d + 'ms',
-                }} className="sp-pulse" />
-              ))}
+            <div className="bg-[var(--surface-mid)] border border-[var(--border)] rounded-2xl rounded-bl-sm px-3.5 py-2.5 text-xs text-[var(--on-surface-dim)]">
+              Thinking through your {activeModeMeta.label.toLowerCase()} request...
             </div>
           </div>
         )}
         <div ref={bottomRef} />
       </div>
 
-      {/* Quick prompts */}
-      <div style={{ padding: '8px 0', display: 'flex', gap: 6, overflowX: 'auto' }}>
-        {QUICK_PROMPTS.map(p => (
+      {/* Mode-Specific Quick Prompts */}
+      <div className="flex gap-1.5 overflow-x-auto py-2 border-t border-[var(--border)]">
+        {prompts.map((p) => (
           <button
             key={p}
+            type="button"
             onClick={() => sendMessage(p)}
-            className="sp-btn-secondary"
-            style={{
-              whiteSpace: 'nowrap', padding: '4px 10px', fontSize: '0.75rem',
-              borderRadius: 9999, flexShrink: 0,
-            }}
+            className="shrink-0 text-[11px] px-3 py-1.5 rounded-full border border-[var(--border)] bg-[var(--surface-mid)]/75 text-[var(--on-surface-dim)] hover:text-[var(--on-surface)] hover:border-[var(--border-bright)] transition-colors"
           >
             {p}
           </button>
         ))}
       </div>
 
-      {/* Input */}
-      <div style={{
-        display: 'flex', gap: 8, alignItems: 'center',
-        borderTop: '1px solid var(--border)', paddingTop: 8,
-      }}>
+      {/* Input Form */}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          sendMessage(input)
+        }}
+        className="flex gap-2 pt-2"
+      >
         <input
           value={input}
-          onChange={e => setInput(e.target.value)}
-          onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(input) } }}
-          placeholder="Ask about your roadmap, practice, or next step..."
-          style={{
-            flex: 1, padding: '9px 12px', borderRadius: 6,
-            backgroundColor: 'var(--surface-mid)', border: '1px solid var(--border)',
-            color: 'var(--on-surface)', fontSize: '0.875rem', outline: 'none',
-          }}
-          onFocus={e => { e.target.style.borderColor = 'var(--primary)' }}
-          onBlur={e => { e.target.style.borderColor = 'var(--border)' }}
+          onChange={(e) => setInput(e.target.value)}
+          placeholder={activeModeMeta.placeholder}
+          className="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface-mid)] text-[var(--on-surface)] text-sm outline-none focus:border-[var(--primary)]"
         />
         <button
-          onClick={() => sendMessage(input)}
-          disabled={!input.trim()}
-          className="sp-btn-primary"
-          style={{
-            width: 40, height: 40, display: 'flex', alignItems: 'center', justifyContent: 'center',
-            padding: 0, borderRadius: 6,
-            opacity: input.trim() ? 1 : 0.4,
-          }}
+          type="submit"
+          disabled={!input.trim() || typing}
+          className="sp-btn-primary px-4 py-2.5 inline-flex items-center justify-center shrink-0 disabled:opacity-45"
+          aria-label="Send to SmartPrep Mentor"
         >
-          <span className="material-symbols-outlined" style={{ fontSize: 18 }}>send</span>
+          <span className="material-symbols-outlined text-[18px]">send</span>
         </button>
-      </div>
+      </form>
     </div>
   )
 }
-
-

@@ -1,41 +1,48 @@
 import { useLocation, useNavigate } from 'react-router-dom'
-import { NAV_ITEMS } from '../data/navItems'
+import { sound } from '../utils/sound'
 
-
+const MOBILE_TABS = [
+  { path: '/dashboard',   icon: 'home',         label: 'Home' },
+  { path: '/roadmap',     icon: 'route',        label: 'Path' },
+  { path: '/practice',    icon: 'checklist',    label: 'Practice' },
+  { path: '/assistant',   icon: 'forum',        label: 'Guide' },
+  { path: '/leaderboard', icon: 'emoji_events', label: 'Ranks' },
+]
 
 export default function BottomNavigation() {
   const location = useLocation()
   const navigate = useNavigate()
 
   return (
-    <nav className="lg:hidden" style={{
-      position: 'fixed', bottom: 0, left: 0, right: 0, zIndex: 50,
-      backgroundColor: 'var(--surface-low)',
-      borderTop: '1px solid var(--border)',
-      backdropFilter: 'blur(16px)',
-      paddingBottom: 'env(safe-area-inset-bottom, 0px)',
-    }}>
-      <div style={{ display: 'flex', justifyContent: 'space-around', alignItems: 'center', height: 64, padding: '0 4px' }}>
-        {NAV_ITEMS.map(item => {
-          const active = location.pathname === item.path ||
+    <nav
+      aria-label="Mobile navigation"
+      className="lg:hidden fixed inset-x-3 z-50 pointer-events-none"
+      style={{ bottom: 'max(10px, env(safe-area-inset-bottom, 0px))' }}
+    >
+      <div className="sp-spatial-dock pointer-events-auto flex items-center justify-between h-[62px] px-1.5 max-w-md mx-auto rounded-2xl">
+        {MOBILE_TABS.map(item => {
+          const active =
+            location.pathname === item.path ||
             (location.pathname === '/' && item.path === '/dashboard')
           return (
             <button
               key={item.path}
-              onClick={() => navigate(item.path)}
-              style={{
-                display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-                gap: 2, minWidth: 56, height: 44, border: 'none',
-                cursor: 'pointer',
-                color: active ? 'var(--primary)' : 'var(--on-surface-dim)',
-                transform: active ? 'translateY(-2px)' : 'none',
-                background: active ? 'var(--primary-bg)' : 'transparent',
-                transition: 'color 0.2s, transform 0.2s, background 0.2s',
-                borderRadius: 12,
+              type="button"
+              onClick={() => {
+                sound.playPop()
+                navigate(item.path)
               }}
+              aria-current={active ? 'page' : undefined}
+              className={`flex-1 flex flex-col items-center justify-center gap-0.5 h-12 mx-0.5 rounded-xl transition-all active:scale-95 ${
+                active
+                  ? 'text-[var(--primary)] bg-[var(--primary-bg)] font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_4px_14px_-6px_var(--primary-glow)]'
+                  : 'text-[var(--on-surface-dim)] hover:text-[var(--on-surface)]'
+              }`}
             >
-              <span className="material-symbols-outlined" style={{ fontSize: 20 }}>{item.icon}</span>
-              <span style={{ fontSize: '0.625rem', fontWeight: 500, letterSpacing: '0.04em' }}>{item.label}</span>
+              <span className="material-symbols-outlined text-[21px] leading-none">{item.icon}</span>
+              <span className="text-[10px] leading-tight tracking-wide truncate max-w-[64px]">
+                {item.label}
+              </span>
             </button>
           )
         })}
@@ -43,4 +50,3 @@ export default function BottomNavigation() {
     </nav>
   )
 }
-

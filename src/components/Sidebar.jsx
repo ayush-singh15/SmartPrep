@@ -16,8 +16,8 @@ export default function Sidebar() {
       className="hidden lg:flex fixed top-16 bottom-0 left-0 w-60 z-40 flex-col justify-between bg-[var(--surface-low)] border-r border-[var(--border)] p-4 shadow-sm"
     >
       <div className="flex flex-col gap-1.5">
-        <div className="mono text-[10px] text-[var(--secondary)] font-bold tracking-wider px-2.5 py-1 uppercase">
-          Your workspace
+        <div className="text-[11px] text-[var(--on-surface-dim)] font-medium px-2.5 py-1">
+          Workspace
         </div>
         {items.map(item => {
           const active = location.pathname === item.path ||
@@ -29,10 +29,10 @@ export default function Sidebar() {
                 sound.playPop()
                 navigate(item.path)
               }}
-              className={`flex items-center gap-3 px-3 py-2.5 rounded-md text-left text-sm font-medium transition-all ${
+              className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-left text-[13px] font-medium transition-all ${
                 active
-                  ? 'border-l-2 border-[var(--primary)] bg-[var(--primary-bg)] text-[var(--primary)] font-semibold shadow-sm'
-                  : 'text-[var(--on-surface-dim)] hover:text-[var(--on-surface)] hover:bg-[var(--surface-mid)]'
+                  ? 'border-l-2 border-[var(--primary)] bg-white/[0.06] text-[var(--on-surface)] font-semibold'
+                  : 'text-[var(--on-surface-dim)] hover:text-[var(--on-surface)] hover:bg-white/[0.04]'
               }`}
             >
               <span className="material-symbols-outlined text-[19px]">{item.icon}</span>
@@ -43,15 +43,15 @@ export default function Sidebar() {
       </div>
 
       <div className="flex flex-col gap-2">
-        <div className="bg-[var(--surface-mid)] border border-[var(--border)] rounded-lg p-3">
-          <div className="flex items-center justify-between text-[11px] font-mono text-[var(--on-surface-dim)] mb-1.5">
-            <span>ROADMAP PROGRESS</span>
-            <span className="text-[var(--primary)] font-bold">{progress?.overallPercent || 0}%</span>
+        <div className="bg-[var(--surface-mid)] border border-[var(--border)] rounded-xl p-3.5">
+          <div className="flex items-center justify-between text-xs text-[var(--on-surface-dim)] mb-2">
+            <span className="font-medium">Roadmap progress</span>
+            <span className="text-[var(--primary)] font-semibold font-mono">{progress?.overallPercent || 0}%</span>
           </div>
           <ProgressBar value={progress?.overallPercent || 0} />
-          <div className="text-[10px] text-[var(--secondary)] mt-2 font-mono flex items-center gap-1.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-[var(--tertiary)] animate-pulse" />
-            <span>Status: on track</span>
+          <div className="text-[11px] text-[var(--on-surface-dim)] mt-2.5 flex items-center gap-1.5">
+            <span className="w-1.5 h-1.5 rounded-full bg-[var(--primary)]" />
+            <span>On track</span>
           </div>
         </div>
 
