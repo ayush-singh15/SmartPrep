@@ -204,6 +204,8 @@ export default function AIChat() {
           ...m,
           {
             id: Date.now() + 1,
+            interactionId: json.data.interactionId || null,
+            feedback: null,
             role: 'assistant',
             text: json.data.reply,
             provider: json.data.provider,
@@ -241,6 +243,26 @@ export default function AIChat() {
       url: `https://leetcode.com/problemset/?search=${encodeURIComponent(suggestion.title)}`,
     })
     setAddedTitles((prev) => ({ ...prev, [suggestion.title]: true }))
+  }
+
+  async function handleFeedback(msgId, interactionId, feedback) {
+    if (!interactionId) return
+    sound.playPop()
+    setMessages((prev) => prev.map((m) => (m.id === msgId ? { ...m, feedback } : m)))
+    try {
+      const headers = {
+        'Content-Type': 'application/json',
+        ...(auth?.token ? { Authorization: `Bearer ${auth.token}` } : {}),
+      }
+      await fetch(`${API_BASE}/ai/feedback`, {
+        method: 'POST',
+        headers,
+        credentials: 'include',
+        body: JSON.stringify({ interactionId, feedback }),
+      })
+    } catch {
+      // Non-blocking feedback
+    }
   }
 
   const activeModeMeta = MODES.find((m) => m.id === mode) || MODES[0]
@@ -365,11 +387,35 @@ export default function AIChat() {
               )}
 
               <div
-                className={`text-[10px] mt-1.5 ${
-                  msg.role === 'user' ? 'text-white/70 text-right' : 'text-[var(--on-surface-dim)]'
+                className={`flex items-center justify-between gap-2 text-[10px] mt-1.5 ${
+                  msg.role === 'user' ? 'text-white/70 justify-end' : 'text-[var(--on-surface-dim)]'
                 }`}
               >
-                {msg.time}
+                <span>{msg.time}</span>
+                {msg.role === 'assistant' && msg.interactionId && (
+                  <span className="inline-flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => handleFeedback(msg.id, msg.interactionId, 'HELPFUL')}
+                      aria-label="Mark helpful"
+                      className={`p-0.5 rounded transition-colors ${
+                        msg.feedback === 'HELPFUL' ? 'text-[var(--primary)]' : 'hover:text-[var(--on-surface)]'
+                      }`}
+                    >
+                      <span className="material-symbols-outlined text-[14px]">thumb_up</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleFeedback(msg.id, msg.interactionId, 'NOT_HELPFUL')}
+                      aria-label="Mark not helpful"
+                      className={`p-0.5 rounded transition-colors ${
+                        msg.feedback === 'NOT_HELPFUL' ? 'text-[var(--error)]' : 'hover:text-[var(--on-surface)]'
+                      }`}
+                    >
+                      <span className="material-symbols-outlined text-[14px]">thumb_down</span>
+                    </button>
+                  </span>
+                )}
               </div>
             </div>
           </div>

@@ -12,6 +12,18 @@ import { getMentorProviderStatus, runMentorAgent, StudentContext } from '../serv
 
 const router = Router()
 
+const feedbackSchema = z.object({
+  interactionId: z.string().min(1, 'Interaction ID is required'),
+  feedback: z.enum(['HELPFUL', 'NOT_HELPFUL']),
+})
+
+function sanitizeForStorage(text: string, maxLen: number): string {
+  return text
+    .replace(/(Bearer\s+[A-Za-z0-9._-]+)/gi, 'Bearer [REDACTED]')
+    .replace(/\b(sk-[A-Za-z0-9_-]{16,}|AIza[A-Za-z0-9_-]{20,}|gsk_[A-Za-z0-9_-]{16,})\b/g, '[REDACTED_KEY]')
+    .slice(0, maxLen)
+}
+
 const mentorQuerySchema = z.object({
   message: z.string().trim().min(1, 'Message is required').max(4000, 'Message is too long'),
   mode: z.enum(['dsa', 'debug', 'coach']).optional().default('dsa'),
@@ -113,8 +125,28 @@ router.post('/kernel', validateBody(mentorQuerySchema), asyncHandler(async (req:
     student,
   })
 
+  let interactionId: string | null = null
+  try {
+    const saved = await prisma.mentorInteraction.create({
+      data: {
+        userId: req.userId,
+        mode,
+        language,
+        prompt: sanitizeForStorage(message, 4000),
+        response: sanitizeForStorage(result.reply, 8000),
+        provider: result.provider,
+        model: result.model,
+      },
+      select: { id: true },
+    })
+    interactionId = saved.id
+  } catch (err) {
+    console.warn('Mentor interaction logging skipped:', err)
+  }
+
   res.json(
     successResponse({
+      interactionId,
       reply: result.reply,
       provider: result.provider,
       model: result.model,
@@ -123,6 +155,49 @@ router.post('/kernel', validateBody(mentorQuerySchema), asyncHandler(async (req:
       timestamp: new Date().toISOString(),
     })
   )
+}))
+
+// ============================================
+// MENTOR FEEDBACK & PRIVACY DELETION
+// ============================================
+
+router.post('/feedback', validateBody(feedbackSchema), asyncHandler(async (req: Request, res: Response) => {
+  if (!req.userId) {
+    res.status(HttpStatus.UNAUTHORIZED).json(
+      createErrorResponse(ErrorCodes.UNAUTHORIZED, 'Authentication required', HttpStatus.UNAUTHORIZED)
+    )
+    return
+  }
+
+  const { interactionId, feedback } = req.body
+  const updated = await prisma.mentorInteraction.updateMany({
+    where: { id: interactionId, userId: req.userId },
+    data: { feedback },
+  })
+
+  if (updated.count === 0) {
+    res.status(HttpStatus.NOT_FOUND).json(
+      createErrorResponse(ErrorCodes.NOT_FOUND, 'Interaction not found', HttpStatus.NOT_FOUND)
+    )
+    return
+  }
+
+  res.json(successResponse({ interactionId, feedback }, 'Feedback recorded'))
+}))
+
+router.delete('/interactions', asyncHandler(async (req: Request, res: Response) => {
+  if (!req.userId) {
+    res.status(HttpStatus.UNAUTHORIZED).json(
+      createErrorResponse(ErrorCodes.UNAUTHORIZED, 'Authentication required', HttpStatus.UNAUTHORIZED)
+    )
+    return
+  }
+
+  const deleted = await prisma.mentorInteraction.deleteMany({
+    where: { userId: req.userId },
+  })
+
+  res.json(successResponse({ deletedCount: deleted.count }, 'Mentor history cleared'))
 }))
 
 // ============================================

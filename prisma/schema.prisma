@@ -40,9 +40,32 @@ model User {
   weakAreas          WeakArea[]
   diagnosticAttempts DiagnosticAttempt[]
   codeExecutions     CodeExecution[]
+  mentorInteractions MentorInteraction[]
 
   @@index([email])
   @@index([username])
+}
+
+model MentorInteraction {
+  id              String   @id @default(cuid())
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  mode            String
+  language        String?
+  prompt          String
+  response        String
+  provider        String
+  model           String
+  feedback        MentorFeedback?
+  createdAt       DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([provider, createdAt])
+}
+
+enum MentorFeedback {
+  HELPFUL
+  NOT_HELPFUL
 }
 
 model RefreshToken {
