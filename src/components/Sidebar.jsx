@@ -13,6 +13,7 @@ export default function Sidebar() {
 
   return (
     <aside
+      id="sp-app-sidebar"
       className="hidden lg:flex fixed top-16 bottom-0 left-0 w-60 z-40 flex-col justify-between bg-[var(--surface-low)] border-r border-[var(--border)] p-4 shadow-sm"
     >
       <div className="flex flex-col gap-1.5">

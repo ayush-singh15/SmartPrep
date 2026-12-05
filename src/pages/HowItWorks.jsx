@@ -71,11 +71,11 @@ export default function HowItWorks() {
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           {[
-            ['Frontend', 'React + Vite + Tailwind CSS'],
-            ['Routing', 'React Router v6'],
-            ['State', 'React Context + localStorage'],
-            ['AI', 'Local mock engine (no API)'],
-            ['Theme', 'Dark (default) + Light mode'],
+            ['Frontend', 'React 18 + Vite 5 + Tailwind CSS'],
+            ['Backend & DB', 'Express + Prisma + Neon PostgreSQL'],
+            ['Rate Limiting', 'Upstash Redis Distributed Sliding Window'],
+            ['AI Mentor', 'Multi-provider LLM (Groq + Gemini failover)'],
+            ['Themes & Mode', '15 Hero Themes + Smartphone/Desktop Editions'],
           ].map(([k, v]) => (
             <div key={k} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8125rem' }}>
               <span style={{ color: 'var(--on-surface-dim)' }}>{k}</span>

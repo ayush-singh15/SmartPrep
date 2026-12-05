@@ -268,14 +268,15 @@ class ApiClient {
     const url = `${this.baseUrl}${endpoint}`
     const storedToken = !endpoint.startsWith('/auth/') ? this.getStoredAccessToken() : null
 
+    const { headers: optionHeaders, ...restOptions } = options
     const config: RequestInit = {
+      credentials: 'include', // Important for cookies
+      ...restOptions,
       headers: {
         'Content-Type': 'application/json',
         ...(storedToken ? { Authorization: `Bearer ${storedToken}` } : {}),
-        ...options.headers,
+        ...optionHeaders,
       },
-      credentials: 'include', // Important for cookies
-      ...options,
     }
 
     try {

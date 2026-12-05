@@ -154,7 +154,7 @@ export default function Profile() {
       </Section>
 
       {/* Achievements & Engineering Badges */}
-      <Section title="Engineering Badges & Badges" code="ACHIEVEMENTS">
+      <Section title="Engineering Badges" code="ACHIEVEMENTS">
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: 8 }}>
           {[
             { icon: 'local_fire_department', name: '6-Day Streak', desc: 'Active consistently', color: '#f59e0b', earned: true },

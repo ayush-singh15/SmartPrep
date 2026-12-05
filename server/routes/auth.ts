@@ -5,7 +5,7 @@ import { Router, Request, Response } from 'express'
 import { asyncHandler } from '../middleware/error-handler.js'
 import { validateBody } from '../middleware/validation.js'
 import { prisma } from '../lib/prisma.js'
-import { hashPassword, verifyPassword, createAccessToken, createRefreshToken, verifyRefreshToken, createTokenPayload, setAuthCookies, clearAuthCookies } from '../lib/auth.js'
+import { hashPassword, verifyPassword, createAccessToken, createRefreshToken, verifyAccessToken, verifyRefreshToken, createTokenPayload, setAuthCookies, clearAuthCookies } from '../lib/auth.js'
 import { loginSchema, registerSchema, refreshTokenSchema, forgotPasswordSchema, resetPasswordSchema, changePasswordSchema } from '../lib/validators.js'
 import { successResponse, errorResponse, createErrorResponse, ErrorCodes, HttpStatus } from '../lib/api-response.js'
 import crypto from 'crypto'
@@ -315,7 +315,6 @@ router.get('/me', asyncHandler(async (req: Request, res: Response) => {
     return
   }
 
-  const { verifyAccessToken } = await import('../lib/auth')
   const payload = await verifyAccessToken(accessToken)
   if (!payload) {
     res.status(HttpStatus.UNAUTHORIZED).json(

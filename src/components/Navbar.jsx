@@ -63,9 +63,9 @@ export default function Navbar({ onOpenCommand } = {}) {
         </button>
 
         {/* Right Controls */}
-        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
-          {/* Quick Command Palette Trigger */}
-          {onOpenCommand && (
+        <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+          {/* Quick Command Palette Trigger (desktop only) */}
+          {onOpenCommand && !isSmartphoneMode && (
             <button
               type="button"
               onClick={() => {

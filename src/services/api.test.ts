@@ -95,4 +95,66 @@ describe('ApiClient 401 single-flight refresh & retry', () => {
     expect(p2.success).toBe(true)
     expect(refreshCalls).toBe(1)
   })
+
+  it('normalizes failed /auth/refresh into a 401 SESSION_EXPIRED error', async () => {
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.endsWith('/auth/refresh')) {
+        return new Response(
+          JSON.stringify({ success: false, error: 'VALIDATION_ERROR', message: 'No cookie' }),
+          { status: 400, headers: { 'Content-Type': 'application/json' } }
+        )
+      }
+      return new Response(
+        JSON.stringify({ success: false, error: 'TOKEN_EXPIRED', message: 'Expired' }),
+        { status: 401, headers: { 'Content-Type': 'application/json' } }
+      )
+    }) as any
+
+    await expect(api.queryMentor({ message: 'hi' })).rejects.toMatchObject({
+      status: 401,
+      code: 'SESSION_EXPIRED',
+    })
+  })
+
+  it('attaches stored Bearer token and updates localStorage on refresh', async () => {
+    const store = new Map<string, string>()
+    vi.mocked(localStorage.getItem).mockImplementation((k: string) => store.get(k) ?? null)
+    vi.mocked(localStorage.setItem).mockImplementation((k: string, v: string) => { store.set(k, v) })
+    vi.mocked(localStorage.removeItem).mockImplementation((k: string) => { store.delete(k) })
+
+    localStorage.setItem('smartprep_auth', JSON.stringify({ userId: 'u1', token: 'old-jwt' }))
+    const authHeaders: Array<string | null> = []
+    let calls = 0
+
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      const h = new Headers(init?.headers)
+      authHeaders.push(h.get('Authorization'))
+      if (url.endsWith('/auth/refresh')) {
+        return new Response(
+          JSON.stringify({ success: true, data: { user: { id: 'u1' }, accessToken: 'rotated-jwt' } }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      }
+      calls++
+      if (calls === 1) {
+        return new Response(
+          JSON.stringify({ success: false, error: 'TOKEN_EXPIRED', message: 'Expired' }),
+          { status: 401, headers: { 'Content-Type': 'application/json' } }
+        )
+      }
+      return new Response(JSON.stringify({ success: true, data: { configured: true, provider: 'groq', model: 'm' } }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    }) as any
+
+    const res = await api.getAIStatus()
+    expect(res.success).toBe(true)
+    expect(authHeaders[0]).toBe('Bearer old-jwt')
+    expect(authHeaders[2]).toBe('Bearer rotated-jwt')
+    expect(JSON.parse(localStorage.getItem('smartprep_auth') || '{}').token).toBe('rotated-jwt')
+    localStorage.removeItem('smartprep_auth')
+  })
 })

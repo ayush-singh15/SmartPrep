@@ -11,7 +11,7 @@ export default function Assistant() {
   const completedCount = (progress?.completedStages || []).length
 
   return (
-    <div className="w-full flex flex-col gap-4 h-[calc(100dvh-9.5rem)] lg:h-[calc(100dvh-7.5rem)]">
+    <div className="w-full flex flex-col gap-3 sm:gap-4 h-[calc(100dvh-13rem)] lg:h-[calc(100dvh-8.5rem)] min-h-[460px]">
       {/* Quiet Mentor Header */}
       <div className="sp-card p-4 flex items-center justify-between gap-3 shrink-0">
         <div className="flex items-center gap-3 min-w-0">

@@ -3767,7 +3767,7 @@ html, body {
   padding-right: 12px !important;
   padding-top: 14px !important;
 }
-:root[data-view-mode="mobile"] aside,
+:root[data-view-mode="mobile"] #sp-app-sidebar,
 :root[data-view-mode="mobile"] .sp-cmdk-trigger {
   display: none !important;
 }
@@ -3786,8 +3786,20 @@ html, body {
 :root[data-view-mode="mobile"] main .lg\:grid-cols-2,
 :root[data-view-mode="mobile"] main .lg\:grid-cols-3,
 :root[data-view-mode="mobile"] main .lg\:grid-cols-12,
-:root[data-view-mode="mobile"] main .sm\:grid-cols-2 {
+:root[data-view-mode="mobile"] main .sm\:grid-cols-2,
+:root[data-view-mode="mobile"] main .sp-goals-header,
+:root[data-view-mode="mobile"] main .sp-goals-grid,
+:root[data-view-mode="mobile"] main .sp-practice-overview,
+:root[data-view-mode="mobile"] main .sp-practice-layout,
+:root[data-view-mode="mobile"] main .sp-leaderboard-grid {
   grid-template-columns: minmax(0, 1fr) !important;
+}
+:root[data-view-mode="mobile"] main .sp-leaderboard-head {
+  flex-direction: column !important;
+  align-items: flex-start !important;
+}
+:root[data-view-mode="mobile"] main .sp-sheet {
+  position: static !important;
 }
 :root[data-view-mode="mobile"] main .lg\:col-span-8,
 :root[data-view-mode="mobile"] main .lg\:col-span-4,
@@ -3800,6 +3812,14 @@ html, body {
 }
 
 /* Shared Smartphone Edition polish (both forced mobile AND real smartphones <= 767px) */
+@media (max-width: 767px) {
+  .sp-cmdk-trigger {
+    display: none !important;
+  }
+}
+:root[data-effective-view="mobile"] .sp-cmdk-trigger {
+  display: none !important;
+}
 :root[data-effective-view="mobile"] main {
   overflow-x: clip;
 }
@@ -3813,15 +3833,8 @@ html, body {
   font-size: 16px;
 }
 
-/* Force Desktop Edition (full desktop workspace with horizontal pan on phones) */
-:root[data-view-mode="desktop"] {
-  overflow-x: auto !important;
-}
-:root[data-view-mode="desktop"] body {
-  min-width: 1080px !important;
-  overflow-x: auto !important;
-}
-:root[data-view-mode="desktop"] aside {
+/* Force Desktop Edition (full desktop sidebar + workspace; horizontal pan only on narrow viewports) */
+:root[data-view-mode="desktop"] #sp-app-sidebar {
   display: flex !important;
 }
 :root[data-view-mode="desktop"] nav[aria-label="Mobile navigation"] {
@@ -3830,6 +3843,16 @@ html, body {
 :root[data-view-mode="desktop"] main {
   padding-left: 15rem !important;
   padding-bottom: 3rem !important;
+}
+@media (max-width: 1079px) {
+  :root[data-view-mode="desktop"] {
+    overflow-x: auto !important;
+    overflow-y: auto !important;
+  }
+  :root[data-view-mode="desktop"] body {
+    min-width: 1080px !important;
+    overflow: visible !important;
+  }
 }
 
 /* Extra smartphone tightening for 360px-430px screens */
