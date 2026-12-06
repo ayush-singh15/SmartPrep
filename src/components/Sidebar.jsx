@@ -8,7 +8,8 @@ import { sound } from '../utils/sound'
 export default function Sidebar() {
   const location = useLocation()
   const navigate = useNavigate()
-  const { progress, profile, logout, auth, setViewMode } = useApp()
+  const { progress, profile, user, logout, auth, setViewMode } = useApp()
+  const displayName = user?.name || auth?.name || profile?.name || 'Student'
   const items = [...NAV_ITEMS, { path: '/profile', icon: 'settings', label: 'Profile' }]
 
   return (
@@ -70,12 +71,12 @@ export default function Sidebar() {
 
         <div className="flex items-center gap-2.5 rounded-lg border border-[var(--border)] p-2.5">
           <div className="w-8 h-8 shrink-0 rounded-full bg-[var(--primary-gradient)] flex items-center justify-center text-white font-bold text-xs">
-            {(profile?.name || 'A')[0].toUpperCase()}
+            {displayName[0].toUpperCase()}
           </div>
           <div className="min-w-0 flex-1">
-            <div className="text-xs font-semibold text-[var(--on-surface)] truncate">{profile?.name || 'Student'}</div>
+            <div className="text-xs font-semibold text-[var(--on-surface)] truncate">{displayName}</div>
             <div className="mono text-[10px] text-[var(--primary)] truncate font-semibold">
-              {auth?.username ? `@${auth.username}` : (profile?.username ? `@${profile.username}` : 'student')}
+              {auth?.username ? `@${auth.username}` : (user?.username ? `@${user.username}` : (profile?.username ? `@${profile.username}` : 'student'))}
             </div>
           </div>
           <button

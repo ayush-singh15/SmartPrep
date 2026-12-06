@@ -39,6 +39,14 @@ class AuthService {
   constructor() {
     // Hydrate from localStorage on init
     this.hydrate()
+    if (typeof window !== 'undefined') {
+      window.addEventListener('smartprep:session-expired', () => {
+        if (this.session || this.user) {
+          this.clear()
+          this.notify()
+        }
+      })
+    }
   }
 
   private hydrate() {

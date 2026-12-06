@@ -67,7 +67,14 @@ router.put('/', validateBody(updateProfileSchema), asyncHandler(async (req: Requ
   }
 
   const updates = req.body
-  const { currentGoalId, ...profileUpdates } = updates
+  const { currentGoalId, name, ...profileUpdates } = updates
+
+  if (typeof name === 'string' && name.trim()) {
+    await prisma.user.update({
+      where: { id: req.userId },
+      data: { name: name.trim() },
+    })
+  }
 
   const existingProfile = await prisma.profile.findUnique({ where: { userId: req.userId } })
 

@@ -159,7 +159,7 @@ export default function HeroThemePicker() {
   )
 
   return (
-    <div className="relative" ref={triggerRef}>
+    <div className="relative shrink-0" ref={triggerRef}>
       <button
         type="button"
         onClick={() => {
@@ -169,7 +169,7 @@ export default function HeroThemePicker() {
         title={`Theme: ${current.name} (${current.realm})`}
         aria-haspopup="menu"
         aria-expanded={open}
-        className="inline-flex items-center gap-1.5 h-9 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--surface-mid)]/80 hover:border-[var(--border-bright)] text-xs font-semibold text-[var(--on-surface)] transition-all active:scale-95"
+        className="inline-flex items-center gap-1.5 h-8 sm:h-9 px-2 sm:px-2.5 rounded-lg border border-[var(--border)] bg-[var(--surface-mid)]/80 hover:border-[var(--border-bright)] text-xs font-semibold text-[var(--on-surface)] transition-all active:scale-95"
       >
         <span
           className="w-2.5 h-2.5 rounded-full shrink-0"
@@ -178,7 +178,7 @@ export default function HeroThemePicker() {
             boxShadow: `0 0 8px ${current.glow}`,
           }}
         />
-        <span className="hidden sm:inline max-w-[90px] truncate">{current.name}</span>
+        <span className="hidden lg:inline max-w-[90px] truncate">{current.name}</span>
         <span className="material-symbols-outlined text-[16px] text-[var(--on-surface-dim)]">
           palette
         </span>

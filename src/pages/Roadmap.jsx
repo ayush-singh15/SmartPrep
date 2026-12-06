@@ -52,7 +52,7 @@ export default function Roadmap() {
       <div className="sp-roadmap-stages" style={{ display: 'flex', flexDirection: 'column' }}>
         {roadmap.map((stage, i) => (
           <div className="sp-reveal" style={{ '--sp-delay': `${Math.min(i, 8) * 55}ms` }} key={stage.id}>
-            <RoadmapStage stage={stage} isLast={i === roadmap.length - 1} />
+            <RoadmapStage stage={stage} index={i} isLast={i === roadmap.length - 1} />
           </div>
         ))}
       </div>

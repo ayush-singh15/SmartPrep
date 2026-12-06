@@ -438,7 +438,7 @@ export default function AIChat() {
       </div>
 
       {/* Mode-Specific Quick Prompts */}
-      <div className="sp-hscroll flex gap-1.5 py-2 border-t border-[var(--border)] min-w-0 max-w-full">
+      <div className="sp-hscroll flex sm:flex-wrap gap-1.5 py-2 border-t border-[var(--border)] min-w-0 max-w-full">
         {prompts.map((p) => (
           <button
             key={p}

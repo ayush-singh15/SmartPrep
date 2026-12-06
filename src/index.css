@@ -9,13 +9,21 @@
   display: none;
 }
 
-/* ── Material Symbols ── */
+/* ── Material Symbols (zero-specificity 1em default + overflow guard prevents FOUT ligature blowout) ── */
+:where(.material-symbols-outlined) {
+  width: 1em;
+  height: 1em;
+}
+
 .material-symbols-outlined {
   font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   line-height: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  flex-shrink: 0;
   user-select: none;
 }
 
@@ -320,9 +328,20 @@ body:has(.light) {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 32px 16px;
-  overflow: hidden;
+  padding: 28px 16px;
+  overflow-x: clip;
+  overflow-y: auto;
   isolation: isolate;
+}
+
+@media (max-height: 840px) and (min-width: 960px) {
+  .sp-auth {
+    padding: 16px 20px;
+  }
+
+  .sp-auth-card {
+    padding: 20px 22px;
+  }
 }
 
 .sp-auth-grid {
@@ -4246,9 +4265,9 @@ body {
 }
 
 .sp-spatial-sheet {
-  background: color-mix(in srgb, var(--surface-low) 84%, color-mix(in srgb, var(--primary) 7%, transparent)) !important;
-  backdrop-filter: blur(16px) saturate(150%);
-  -webkit-backdrop-filter: blur(16px) saturate(150%);
+  background: color-mix(in srgb, var(--surface-low) 96%, color-mix(in srgb, var(--primary) 4%, #050a08)) !important;
+  backdrop-filter: blur(18px) saturate(150%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
   transition:
     background-color 0.25s ease,
     border-color 0.2s ease,
@@ -4259,7 +4278,7 @@ body {
 .light .sp-home-preview,
 .light .sp-timeline-orbit,
 .light .sp-spatial-sheet {
-  background: color-mix(in srgb, rgba(255, 255, 255, 0.92) 94%, var(--primary) 6%) !important;
+  background: color-mix(in srgb, rgba(255, 255, 255, 0.97) 95%, var(--primary) 5%) !important;
 }
 
 /* Tactile Touch Sensitivity — hero-tinted press response on phones & desktop */

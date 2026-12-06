@@ -8,7 +8,8 @@ import BrandLogo from './BrandLogo'
 import { sound } from '../utils/sound'
 
 export default function Navbar({ onOpenCommand } = {}) {
-  const { profile, progress, auth, logout, viewMode, setViewMode, isSmartphoneMode } = useApp()
+  const { profile, user, progress, auth, logout, viewMode, setViewMode, isSmartphoneMode } = useApp()
+  const displayName = user?.name || auth?.name || profile?.name || 'Student'
   const navigate = useNavigate()
   const location = useLocation()
   const [menuOpen, setMenuOpen] = useState(false)
@@ -47,8 +48,8 @@ export default function Navbar({ onOpenCommand } = {}) {
     location.pathname === '/profile' ? 'Profile & Settings' : 'SmartPrep'
 
   return (
-    <header className="fixed top-0 inset-x-0 h-16 z-50 bg-[var(--surface)]/80 backdrop-blur-xl border-b border-[var(--border)] px-3 sm:px-6 shadow-[0_8px_30px_-18px_var(--primary-glow)]">
-      <div className="h-full max-w-7xl mx-auto flex items-center justify-between gap-4">
+    <header className="fixed top-0 inset-x-0 h-16 z-50 bg-[var(--surface)]/80 backdrop-blur-xl border-b border-[var(--border)] px-2.5 sm:px-6 shadow-[0_8px_30px_-18px_var(--primary-glow)]">
+      <div className="h-full max-w-7xl mx-auto flex items-center justify-between gap-1.5 sm:gap-3 min-w-0">
         {/* Brand — taps return cleanly to Landing Page */}
         <button
           type="button"
@@ -57,14 +58,14 @@ export default function Navbar({ onOpenCommand } = {}) {
             navigate('/')
           }}
           title="Go to SmartPrep Landing Page"
-          className="flex items-center cursor-pointer shrink-0 text-left"
+          className="flex items-center cursor-pointer min-w-0 shrink overflow-hidden text-left"
         >
-          <BrandLogo size={32} subtitle={pageTitle} compact />
+          <BrandLogo size={30} subtitle={pageTitle} compact className="min-w-0" />
         </button>
 
         {/* Right Controls */}
-        <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
-          {/* Quick Command Palette Trigger (desktop only) */}
+        <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+          {/* Quick Command Palette Trigger (desktop >= 1024px) */}
           {onOpenCommand && !isSmartphoneMode && (
             <button
               type="button"
@@ -72,7 +73,7 @@ export default function Navbar({ onOpenCommand } = {}) {
                 sound.playPop()
                 onOpenCommand()
               }}
-              className="sp-cmdk-trigger hidden md:inline-flex"
+              className="sp-cmdk-trigger hidden lg:inline-flex"
               aria-label="Open quick command palette"
             >
               <span className="material-symbols-outlined text-[16px]">search</span>
@@ -80,14 +81,14 @@ export default function Navbar({ onOpenCommand } = {}) {
               <kbd className="sp-cmdk-kbd">Ctrl K</kbd>
             </button>
           )}
-          {/* Active Goal Pill (quiet chrome — hidden in Smartphone Mode to keep header uncluttered) */}
+          {/* Active Goal Pill (quiet chrome — hidden on narrow/phone widths to keep header uncluttered) */}
           {!isSmartphoneMode && (
-            <div className="hidden sm:flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--surface-mid)] border border-[var(--border)] text-xs">
-              <span className="w-1.5 h-1.5 rounded-full bg-[var(--primary)]" />
-              <span className="text-[var(--on-surface)] font-medium truncate max-w-[140px]">
+            <div className="hidden md:flex items-center gap-2 px-2.5 py-1 rounded-full bg-[var(--surface-mid)] border border-[var(--border)] text-xs">
+              <span className="w-1.5 h-1.5 rounded-full bg-[var(--primary)] shrink-0" />
+              <span className="text-[var(--on-surface)] font-medium truncate max-w-[110px] lg:max-w-[140px]">
                 {goalLabel}
               </span>
-              <span className="text-[var(--primary)] font-semibold font-mono">
+              <span className="text-[var(--primary)] font-semibold font-mono shrink-0">
                 {progress?.overallPercent || 0}%
               </span>
             </div>
@@ -97,7 +98,7 @@ export default function Navbar({ onOpenCommand } = {}) {
           <div
             role="group"
             aria-label="Switch between Smartphone and Desktop editions"
-            className="inline-flex items-center p-0.5 rounded-full border border-[var(--border)] bg-[var(--surface-mid)]"
+            className="inline-flex items-center p-0.5 rounded-full border border-[var(--border)] bg-[var(--surface-mid)] shrink-0"
           >
             <button
               type="button"
@@ -107,14 +108,14 @@ export default function Navbar({ onOpenCommand } = {}) {
               }}
               title="Switch to Smartphone Edition"
               aria-pressed={isSmartphoneMode}
-              className={`inline-flex items-center gap-1 h-7 px-2 rounded-full text-[11px] font-semibold transition-all active:scale-95 ${
+              className={`inline-flex items-center gap-1 h-7 px-1.5 sm:px-2 rounded-full text-[11px] font-semibold transition-all active:scale-95 ${
                 isSmartphoneMode
                   ? 'bg-[var(--primary)] text-white shadow-sm'
                   : 'text-[var(--on-surface-dim)] hover:text-[var(--on-surface)]'
               }`}
             >
               <span className="material-symbols-outlined text-[15px]">smartphone</span>
-              <span className="hidden md:inline">Phone</span>
+              <span className="hidden lg:inline">Phone</span>
             </button>
             <button
               type="button"
@@ -124,14 +125,14 @@ export default function Navbar({ onOpenCommand } = {}) {
               }}
               title="Switch to Desktop Edition"
               aria-pressed={!isSmartphoneMode}
-              className={`inline-flex items-center gap-1 h-7 px-2 rounded-full text-[11px] font-semibold transition-all active:scale-95 ${
+              className={`inline-flex items-center gap-1 h-7 px-1.5 sm:px-2 rounded-full text-[11px] font-semibold transition-all active:scale-95 ${
                 !isSmartphoneMode
                   ? 'bg-[var(--primary)] text-white shadow-sm'
                   : 'text-[var(--on-surface-dim)] hover:text-[var(--on-surface)]'
               }`}
             >
               <span className="material-symbols-outlined text-[15px]">desktop_windows</span>
-              <span className="hidden md:inline">Desktop</span>
+              <span className="hidden lg:inline">Desktop</span>
             </button>
           </div>
 
@@ -139,7 +140,7 @@ export default function Navbar({ onOpenCommand } = {}) {
           <ThemeToggle />
 
           {/* Profile Avatar + Account Menu (mobile bottom-sheet + desktop dropdown) */}
-          <div className="relative" ref={menuRef}>
+          <div className="relative shrink-0" ref={menuRef}>
             <button
               id="account-menu-btn"
               type="button"
@@ -150,12 +151,12 @@ export default function Navbar({ onOpenCommand } = {}) {
               title="Account, Switch Account & Sign Out"
               aria-haspopup="menu"
               aria-expanded={menuOpen}
-              className="inline-flex items-center gap-1 h-9 pl-1 pr-1.5 rounded-full border border-[var(--border)] bg-[var(--surface-mid)] hover:border-[var(--border-bright)] transition-all active:scale-95"
+              className="inline-flex items-center gap-0.5 sm:gap-1 h-8 sm:h-9 pl-1 pr-1 sm:pr-1.5 rounded-full border border-[var(--border)] bg-[var(--surface-mid)] hover:border-[var(--border-bright)] transition-all active:scale-95"
             >
-              <span className="w-7 h-7 rounded-full bg-[var(--primary-gradient)] flex items-center justify-center text-white font-bold text-xs shadow-sm">
-                {(profile?.name || 'A')[0].toUpperCase()}
+              <span className="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-[var(--primary-gradient)] flex items-center justify-center text-white font-bold text-[11px] sm:text-xs shadow-sm shrink-0">
+                {displayName[0].toUpperCase()}
               </span>
-              <span className="material-symbols-outlined text-[16px] text-[var(--on-surface-dim)]">
+              <span className="material-symbols-outlined text-[15px] text-[var(--on-surface-dim)]">
                 expand_more
               </span>
             </button>
@@ -169,15 +170,15 @@ export default function Navbar({ onOpenCommand } = {}) {
                 <div
                   ref={sheetRef}
                   role="menu"
-                  className="sp-fadein sp-spatial-sheet fixed inset-x-3 bottom-4 sm:inset-x-auto sm:bottom-auto sm:top-[70px] sm:right-6 sm:w-64 rounded-2xl border border-[var(--border-bright)] shadow-2xl overflow-hidden z-[120]"
+                  className="sp-fadein sp-spatial-sheet fixed inset-x-3 bottom-4 sm:inset-x-auto sm:bottom-auto sm:top-[70px] sm:right-6 sm:w-72 rounded-2xl border border-[var(--border-bright)] shadow-2xl overflow-hidden z-[120]"
                   style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
                 >
                   <div className="sm:hidden w-10 h-1 rounded-full bg-[var(--on-surface-dim)]/30 mx-auto mt-2.5" />
                   <div className="px-4 py-3 border-b border-[var(--border)] flex items-center justify-between gap-2">
                     <div className="min-w-0">
-                      <div className="text-sm font-semibold text-[var(--on-surface)] truncate">{profile?.name || 'Student'}</div>
+                      <div className="text-sm font-semibold text-[var(--on-surface)] truncate">{displayName}</div>
                       <div className="mono text-[11px] text-[var(--primary)] truncate font-semibold">
-                        {auth?.username ? `@${auth.username}` : (auth?.email || 'Student')}
+                        {auth?.username ? `@${auth.username}` : (user?.username ? `@${user.username}` : (auth?.email || 'Student'))}
                       </div>
                     </div>
                     <button
@@ -236,14 +237,14 @@ export default function Navbar({ onOpenCommand } = {}) {
                               sound.playPop()
                               setViewMode(m.id)
                             }}
-                            className={`flex items-center justify-center gap-1 py-1.5 px-1.5 rounded-lg text-[11px] font-semibold border transition-all active:scale-95 ${
+                            className={`min-w-0 flex items-center justify-center gap-1 py-1.5 px-1 rounded-lg text-[10.5px] font-semibold border transition-all active:scale-95 ${
                               viewMode === m.id
                                 ? 'border-[var(--border-bright)] bg-[var(--primary-bg)] text-[var(--primary)]'
                                 : 'border-[var(--border)] bg-[var(--surface-low)]/75 text-[var(--on-surface-dim)]'
                             }`}
                           >
                             <span className="material-symbols-outlined text-[14px]">{m.icon}</span>
-                            <span>{m.label}</span>
+                            <span className="truncate">{m.label}</span>
                           </button>
                         ))}
                       </div>

@@ -157,4 +157,38 @@ describe('ApiClient 401 single-flight refresh & retry', () => {
     expect(JSON.parse(localStorage.getItem('smartprep_auth') || '{}').token).toBe('rotated-jwt')
     localStorage.removeItem('smartprep_auth')
   })
+
+  it('clears stored auth and dispatches smartprep:session-expired when refresh fails', async () => {
+    const store = new Map<string, string>()
+    vi.mocked(localStorage.getItem).mockImplementation((k: string) => store.get(k) ?? null)
+    vi.mocked(localStorage.setItem).mockImplementation((k: string, v: string) => { store.set(k, v) })
+    vi.mocked(localStorage.removeItem).mockImplementation((k: string) => { store.delete(k) })
+
+    localStorage.setItem('smartprep_auth', JSON.stringify({ userId: 'u-stale', token: 'expired-jwt' }))
+    localStorage.setItem('smartprep_user', JSON.stringify({ id: 'u-stale', name: 'Priya' }))
+
+    let eventFired = false
+    const onExpired = () => { eventFired = true }
+    window.addEventListener('smartprep:session-expired', onExpired)
+
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.endsWith('/auth/refresh')) {
+        return new Response(
+          JSON.stringify({ success: false, error: 'INVALID_TOKEN', message: 'Refresh expired' }),
+          { status: 401, headers: { 'Content-Type': 'application/json' } }
+        )
+      }
+      return new Response(
+        JSON.stringify({ success: false, error: 'TOKEN_EXPIRED', message: 'Expired' }),
+        { status: 401, headers: { 'Content-Type': 'application/json' } }
+      )
+    }) as any
+
+    await expect(api.getProfile()).rejects.toMatchObject({ status: 401, code: 'SESSION_EXPIRED' })
+    expect(localStorage.getItem('smartprep_auth')).toBeNull()
+    expect(localStorage.getItem('smartprep_user')).toBeNull()
+    expect(eventFired).toBe(true)
+    window.removeEventListener('smartprep:session-expired', onExpired)
+  })
 })

@@ -33,6 +33,9 @@ export interface User {
 export interface Profile {
   id: string
   userId: string
+  name?: string
+  username?: string
+  email?: string
   degree?: string
   branch?: string
   year?: string
@@ -80,6 +83,7 @@ export interface Stage {
   id: string
   goalId: string
   stageNumber: number
+  stage?: number
   code: string
   title: string
   subtitle: string
@@ -268,10 +272,14 @@ class ApiClient {
     const url = `${this.baseUrl}${endpoint}`
     const storedToken = !endpoint.startsWith('/auth/') ? this.getStoredAccessToken() : null
 
-    const { headers: optionHeaders, ...restOptions } = options
+    const { headers: optionHeaders, signal: callerSignal, ...restOptions } = options
+    const timeoutController = !callerSignal && typeof AbortController !== 'undefined' ? new AbortController() : null
+    const timeoutId = timeoutController ? setTimeout(() => timeoutController.abort(), 12000) : null
+
     const config: RequestInit = {
       credentials: 'include', // Important for cookies
       ...restOptions,
+      ...(callerSignal ? { signal: callerSignal } : timeoutController ? { signal: timeoutController.signal } : {}),
       headers: {
         'Content-Type': 'application/json',
         ...(storedToken ? { Authorization: `Bearer ${storedToken}` } : {}),
@@ -308,6 +316,15 @@ class ApiClient {
           try {
             await this.refreshPromise
           } catch {
+            try {
+              localStorage.removeItem('smartprep_auth')
+              localStorage.removeItem('smartprep_user')
+            } catch {
+              // Ignore storage cleanup errors
+            }
+            if (typeof window !== 'undefined') {
+              window.dispatchEvent(new CustomEvent('smartprep:session-expired'))
+            }
             const sessionErr = new Error('Session expired. Please sign in again.')
             ;(sessionErr as any).status = 401
             ;(sessionErr as any).code = 'SESSION_EXPIRED'
@@ -324,9 +341,17 @@ class ApiClient {
       }
 
       return data
-    } catch (error) {
+    } catch (error: any) {
+      if (error?.name === 'AbortError' && !callerSignal) {
+        const timeoutError = new Error('Request timed out. Please check your connection and try again.')
+        ;(timeoutError as any).code = 'REQUEST_TIMEOUT'
+        console.warn(`[API] ${endpoint} timed out`)
+        throw timeoutError
+      }
       console.warn(`[API] ${endpoint} failed:`, error)
       throw error
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId)
     }
   }
 

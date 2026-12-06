@@ -1,7 +1,7 @@
 // SmartPrep App Context - Production Version
 // Global state management with backend sync
 
-import { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react'
+import { createContext, useContext, useState, useEffect, useCallback, useRef, ReactNode } from 'react'
 import { api, User, Profile, Progress, Activity, StudySession, PracticeItem, PracticeAttempt, Gamification, WeakArea, Stage, Goal } from '../services/api'
 import { authService, AuthSession } from '../services/auth'
 import { getItem, setItem, STORAGE_KEYS } from '../utils/storage'
@@ -19,9 +19,9 @@ interface AppContextValue {
   auth: AuthSession | null
   user: User | null
   isAuthenticated: boolean
-  login: (credentials: { identifier: string; password: string; remember?: boolean }) => Promise<void>
-  register: (data: { name: string; username: string; email: string; password: string; goalId?: string; dailyStudyHours?: number }) => Promise<void>
-  demoLogin: (demoId: string) => Promise<void>
+  login: (credentials: { identifier: string; password: string; remember?: boolean }) => Promise<AuthSession>
+  register: (data: { name: string; username: string; email: string; password: string; goalId?: string; dailyStudyHours?: number }) => Promise<AuthSession>
+  demoLogin: (demoId: string) => Promise<AuthSession>
   logout: () => Promise<void>
   refreshSession: () => Promise<boolean>
 
@@ -165,11 +165,12 @@ function getRoadmapWithStatus(
 ): Stage[] {
   const currentIdx = roadmap.findIndex(s => s.id === currentStageId)
   return roadmap.map((stage, idx) => {
+    const stageNum = stage.stageNumber ?? stage.stage ?? idx + 1
     let status: Stage['status'] = 'locked'
     if (completedStages.includes(stage.id)) status = 'completed'
     else if (idx === currentIdx) status = 'current'
     else if (idx === currentIdx + 1) status = 'upcoming'
-    return { ...stage, status }
+    return { ...stage, stageNumber: stageNum, stage: stageNum, status }
   })
 }
 
@@ -187,15 +188,38 @@ export function AppProvider({ children }: AppProviderProps) {
   const [user, setUser] = useState<User | null>(() => authService.getUser())
   const [isAuthenticated, setIsAuthenticated] = useState(() => authService.isAuthenticated())
 
-  // Data state
-  const [profile, setProfile] = useState<Profile | null>(() => getItem(STORAGE_KEYS.PROFILE, DEFAULT_PROFILE))
-  const [progress, setProgress] = useState<Progress | null>(() => getItem(STORAGE_KEYS.PROGRESS, DEFAULT_PROGRESS))
+  // Data state (only hydrate user-specific cached state when an active session exists)
+  const [profile, setProfile] = useState<Profile | null>(() => {
+    if (!authService.isAuthenticated()) return DEFAULT_PROFILE
+    const saved = getItem(STORAGE_KEYS.PROFILE, DEFAULT_PROFILE)
+    const session = authService.getSession()
+    const storedUser = authService.getUser()
+    return {
+      ...saved,
+      name: saved.name || storedUser?.name || session?.name || '',
+      username: saved.username || storedUser?.username || session?.username || '',
+      email: saved.email || storedUser?.email || session?.email || '',
+    }
+  })
+  const [progress, setProgress] = useState<Progress | null>(() =>
+    authService.isAuthenticated() ? getItem(STORAGE_KEYS.PROGRESS, DEFAULT_PROGRESS) : DEFAULT_PROGRESS
+  )
   const [goals, setGoals] = useState<Goal[]>([])
-  const [sessions, setSessions] = useState<StudySession[]>(() => getItem(STORAGE_KEYS.SESSIONS, []))
-  const [activity, setActivity] = useState<Activity[]>(() => getItem(STORAGE_KEYS.ACTIVITY, []))
-  const [practice, setPractice] = useState<PracticeItem[]>(() => getItem(STORAGE_KEYS.PRACTICE, []))
-  const [attempts, setAttempts] = useState<PracticeAttempt[]>(() => getItem(STORAGE_KEYS.ATTEMPTS, []))
-  const [gamification, setGamification] = useState<Gamification | null>(() => getItem(STORAGE_KEYS.GAMIFICATION, DEFAULT_GAMIFICATION))
+  const [sessions, setSessions] = useState<StudySession[]>(() =>
+    authService.isAuthenticated() ? getItem(STORAGE_KEYS.SESSIONS, []) : []
+  )
+  const [activity, setActivity] = useState<Activity[]>(() =>
+    authService.isAuthenticated() ? getItem(STORAGE_KEYS.ACTIVITY, []) : []
+  )
+  const [practice, setPractice] = useState<PracticeItem[]>(() =>
+    authService.isAuthenticated() ? getItem(STORAGE_KEYS.PRACTICE, []) : []
+  )
+  const [attempts, setAttempts] = useState<PracticeAttempt[]>(() =>
+    authService.isAuthenticated() ? getItem(STORAGE_KEYS.ATTEMPTS, []) : []
+  )
+  const [gamification, setGamification] = useState<Gamification | null>(() =>
+    authService.isAuthenticated() ? getItem(STORAGE_KEYS.GAMIFICATION, DEFAULT_GAMIFICATION) : DEFAULT_GAMIFICATION
+  )
   const [weakAreas, setWeakAreas] = useState<WeakArea[]>([])
   const [theme, setTheme] = useState<'light' | 'dark'>(() => getItem(STORAGE_KEYS.THEME, 'dark'))
   const [heroTheme, setHeroThemeState] = useState<HeroThemeId>(() => {
@@ -227,15 +251,62 @@ export function AppProvider({ children }: AppProviderProps) {
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  // Subscribe to auth changes
+  const syncInFlightRef = useRef<Promise<void> | null>(null)
+
+  const clearLocalUserState = useCallback(() => {
+    setProfile(DEFAULT_PROFILE)
+    setProgress(DEFAULT_PROGRESS)
+    setSessions([])
+    setActivity([])
+    setPractice([])
+    setAttempts([])
+    setGamification(DEFAULT_GAMIFICATION)
+    setWeakAreas([])
+    setItem(STORAGE_KEYS.PROFILE, DEFAULT_PROFILE)
+    setItem(STORAGE_KEYS.PROGRESS, DEFAULT_PROGRESS)
+    setItem(STORAGE_KEYS.SESSIONS, [])
+    setItem(STORAGE_KEYS.ACTIVITY, [])
+    setItem(STORAGE_KEYS.PRACTICE, [])
+    setItem(STORAGE_KEYS.ATTEMPTS, [])
+    setItem(STORAGE_KEYS.GAMIFICATION, DEFAULT_GAMIFICATION)
+  }, [])
+
+  const hydrateUserSnapshot = useCallback((apiUser: User | null, session?: AuthSession | null) => {
+    if (!apiUser && !session) return
+    if (apiUser) setUser(apiUser)
+    const mergedProfile: Profile = {
+      ...(apiUser?.profile || DEFAULT_PROFILE),
+      name: apiUser?.name || session?.name || '',
+      username: apiUser?.username || session?.username || '',
+      email: apiUser?.email || session?.email || '',
+    }
+    setProfile(mergedProfile)
+    setItem(STORAGE_KEYS.PROFILE, mergedProfile)
+    if (apiUser?.progress) {
+      setProgress(apiUser.progress)
+      setItem(STORAGE_KEYS.PROGRESS, apiUser.progress)
+    }
+    if (apiUser?.gamification) {
+      setGamification(apiUser.gamification)
+      setItem(STORAGE_KEYS.GAMIFICATION, apiUser.gamification)
+    }
+  }, [])
+
+  // Subscribe to auth changes & automatic session expiry cleanup
   useEffect(() => {
     const unsubscribe = authService.subscribe(() => {
-      setAuth(authService.getSession())
-      setUser(authService.getUser())
-      setIsAuthenticated(authService.isAuthenticated())
+      const nextSession = authService.getSession()
+      const nextUser = authService.getUser()
+      const nextAuthed = authService.isAuthenticated()
+      setAuth(nextSession)
+      setUser(nextUser)
+      setIsAuthenticated(nextAuthed)
+      if (!nextAuthed) {
+        clearLocalUserState()
+      }
     })
     return () => { unsubscribe() }
-  }, [])
+  }, [clearLocalUserState])
 
   // Theme effect
   useEffect(() => {
@@ -314,38 +385,65 @@ export function AppProvider({ children }: AppProviderProps) {
     return () => { mounted = false }
   }, [isAuthenticated])
 
-  // Sync with backend
-  async function syncWithBackend() {
-    try {
-      const [profileRes, progressRes] = await Promise.all([
-        api.getProfile().catch(() => null),
-        api.getProgress().catch(() => null),
-      ])
+  // Sync with backend (single-flight deduplicated)
+  const syncWithBackend = useCallback(async () => {
+    if (!authService.isAuthenticated()) return
+    if (syncInFlightRef.current) return syncInFlightRef.current
 
-      if (profileRes?.success && profileRes.data) {
-        const userProfile = profileRes.data.user.profile
-        if (userProfile) {
-          setProfile(userProfile)
-          setItem(STORAGE_KEYS.PROFILE, userProfile)
+    const run = (async () => {
+      try {
+        const [profileRes, progressRes, practiceRes] = await Promise.all([
+          api.getProfile().catch(() => null),
+          api.getProgress().catch(() => null),
+          api.getPracticeQuestions().catch(() => null),
+        ])
+
+        if (!authService.isAuthenticated()) return
+
+        if (profileRes?.success && profileRes.data?.user) {
+          const apiUser = profileRes.data.user
+          const activeSession = authService.getSession()
+          const mergedProfile: Profile = {
+            ...(apiUser.profile || DEFAULT_PROFILE),
+            name: apiUser.name || activeSession?.name || '',
+            username: apiUser.username || activeSession?.username || '',
+            email: apiUser.email || activeSession?.email || '',
+          }
+          setProfile(mergedProfile)
+          setItem(STORAGE_KEYS.PROFILE, mergedProfile)
+          setUser(apiUser)
+          if (apiUser.gamification) {
+            setGamification(apiUser.gamification)
+            setItem(STORAGE_KEYS.GAMIFICATION, apiUser.gamification)
+          }
         }
-        setUser(profileRes.data.user)
-      }
 
-      if (progressRes?.success && progressRes.data) {
-        const prog = progressRes.data.progress
-        setProgress(prog)
-        setItem(STORAGE_KEYS.PROGRESS, prog)
-        setSessions(progressRes.data.sessions || [])
-        setItem(STORAGE_KEYS.SESSIONS, progressRes.data.sessions || [])
-        setActivity(progressRes.data.activity || [])
-        setItem(STORAGE_KEYS.ACTIVITY, progressRes.data.activity || [])
-        setWeakAreas(progressRes.data.weakAreas || [])
+        if (progressRes?.success && progressRes.data) {
+          const prog = progressRes.data.progress
+          setProgress(prog)
+          setItem(STORAGE_KEYS.PROGRESS, prog)
+          setSessions(progressRes.data.sessions || [])
+          setItem(STORAGE_KEYS.SESSIONS, progressRes.data.sessions || [])
+          setActivity(progressRes.data.activity || [])
+          setItem(STORAGE_KEYS.ACTIVITY, progressRes.data.activity || [])
+          setWeakAreas(progressRes.data.weakAreas || [])
+        }
+
+        if (practiceRes?.success && practiceRes.data?.items) {
+          setPractice(practiceRes.data.items)
+          setItem(STORAGE_KEYS.PRACTICE, practiceRes.data.items)
+        }
+      } catch (err) {
+        console.warn('Backend sync failed:', err)
+        setBackendStatus('offline')
+      } finally {
+        syncInFlightRef.current = null
       }
-    } catch (err) {
-      console.warn('Backend sync failed:', err)
-      setBackendStatus('offline')
-    }
-  }
+    })()
+
+    syncInFlightRef.current = run
+    return run
+  }, [])
 
   // Periodic sync
   useEffect(() => {
@@ -356,7 +454,7 @@ export function AppProvider({ children }: AppProviderProps) {
     }, 5 * 60 * 1000) // Every 5 minutes
 
     return () => clearInterval(interval)
-  }, [isAuthenticated])
+  }, [isAuthenticated, syncWithBackend])
 
   // ============================================
   // AUTH ACTIONS
@@ -365,22 +463,16 @@ export function AppProvider({ children }: AppProviderProps) {
   const login = useCallback(async (credentials: { identifier: string; password: string; remember?: boolean }) => {
     setError(null)
     try {
-      await authService.login(credentials)
-      // Sync data after login
-      await syncWithBackend()
-      // Load practice questions
-      const practiceRes = await api.getPracticeQuestions()
-      if (practiceRes.success && practiceRes.data) setPractice(practiceRes.data.items)
-      // Load gamification
-      const profileRes = await api.getProfile()
-      if (profileRes.success && profileRes.data?.user?.gamification) {
-        setGamification(profileRes.data.user.gamification)
-      }
+      const session = await authService.login(credentials)
+      hydrateUserSnapshot(authService.getUser(), session)
+      // Hydrate extended progress/practice in the background so Login UI never hangs
+      void syncWithBackend()
+      return session
     } catch (err: any) {
       setError(err.message || 'Login failed')
       throw err
     }
-  }, [])
+  }, [hydrateUserSnapshot, syncWithBackend])
 
   const register = useCallback(async (data: {
     name: string
@@ -392,43 +484,33 @@ export function AppProvider({ children }: AppProviderProps) {
   }) => {
     setError(null)
     try {
-      await authService.register(data)
-      await syncWithBackend()
+      const session = await authService.register(data)
+      hydrateUserSnapshot(authService.getUser(), session)
+      void syncWithBackend()
+      return session
     } catch (err: any) {
       setError(err.message || 'Registration failed')
       throw err
     }
-  }, [])
+  }, [hydrateUserSnapshot, syncWithBackend])
 
   const demoLogin = useCallback(async (demoId: string) => {
     setError(null)
     try {
-      await authService.demoLogin(demoId)
-      await syncWithBackend()
+      const session = await authService.demoLogin(demoId)
+      hydrateUserSnapshot(authService.getUser(), session)
+      void syncWithBackend()
+      return session
     } catch (err: any) {
       setError(err.message || 'Demo login failed')
       throw err
     }
-  }, [])
+  }, [hydrateUserSnapshot, syncWithBackend])
 
   const logout = useCallback(async () => {
     await authService.logout()
-    setProfile(DEFAULT_PROFILE)
-    setProgress(DEFAULT_PROGRESS)
-    setSessions([])
-    setActivity([])
-    setPractice([])
-    setAttempts([])
-    setGamification(DEFAULT_GAMIFICATION)
-    setWeakAreas([])
-    setItem(STORAGE_KEYS.PROFILE, DEFAULT_PROFILE)
-    setItem(STORAGE_KEYS.PROGRESS, DEFAULT_PROGRESS)
-    setItem(STORAGE_KEYS.SESSIONS, [])
-    setItem(STORAGE_KEYS.ACTIVITY, [])
-    setItem(STORAGE_KEYS.PRACTICE, [])
-    setItem(STORAGE_KEYS.ATTEMPTS, [])
-    setItem(STORAGE_KEYS.GAMIFICATION, DEFAULT_GAMIFICATION)
-  }, [])
+    clearLocalUserState()
+  }, [clearLocalUserState])
 
   const refreshSession = useCallback(async () => {
     const success = await authService.refresh()
@@ -449,7 +531,10 @@ export function AppProvider({ children }: AppProviderProps) {
       await api.updateProfile(updates)
       // Update user in auth service
       if (user) {
-        authService.updateUser({ profile: { ...user.profile, ...updates } as any })
+        authService.updateUser({
+          ...(updates.name ? { name: updates.name } : {}),
+          profile: { ...user.profile, ...updates } as any,
+        })
       }
     } catch (err) {
       console.warn('Profile sync failed:', err)
@@ -592,10 +677,13 @@ export function AppProvider({ children }: AppProviderProps) {
   }, [progress])
 
   const getRoadmap = useCallback(() => {
-    if (!progress) return []
-    const goal = goals.find(g => g.id === progress.goalId)
-    const roadmap = goal?.stages || []
-    return getRoadmapWithStatus(roadmap, progress.completedStages || [], progress.currentStageId || null)
+    const goalId = progress?.goalId || 'backend-developer'
+    const goal = goals.find(g => g.id === goalId)
+    const fallbackStages = goalId === 'backend-developer'
+      ? BACKEND_ROADMAP
+      : ((OTHER_ROADMAPS as Record<string, any>)[goalId] || [])
+    const roadmap = (goal?.stages && goal.stages.length > 0 ? goal.stages : fallbackStages) as Stage[]
+    return getRoadmapWithStatus(roadmap, progress?.completedStages || [], progress?.currentStageId || null)
   }, [progress, goals])
 
   // ============================================

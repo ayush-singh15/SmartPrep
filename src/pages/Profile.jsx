@@ -8,10 +8,11 @@ const SEMESTERS = ['1st Semester', '2nd Semester', '3rd Semester', '4th Semester
 const STUDY_HOURS = ['1', '2', '3', '4', '5', '6']
 
 export default function Profile() {
-  const { profile, updateProfile, progress, selectGoal, theme, toggleTheme, resetDemo, logout, auth, viewMode, setViewMode, isSmartphoneMode } = useApp()
+  const { profile, user, updateProfile, progress, selectGoal, theme, toggleTheme, resetDemo, logout, auth, viewMode, setViewMode, isSmartphoneMode } = useApp()
   const navigate = useNavigate()
+  const displayName = profile?.name || user?.name || auth?.name || 'Student'
   const [editing, setEditing] = useState(false)
-  const [form, setForm] = useState({ ...profile })
+  const [form, setForm] = useState({ ...profile, name: displayName })
   const [saved, setSaved] = useState(false)
 
   function handleChange(key, value) {
@@ -49,20 +50,20 @@ export default function Profile() {
           display: 'flex', alignItems: 'center', justifyContent: 'center',
           fontSize: '1.5rem', fontWeight: 700, color: '#fff', flexShrink: 0,
         }}>
-          {(profile.name || 'A')[0].toUpperCase()}
+          {displayName[0].toUpperCase()}
         </div>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: '1.125rem', fontWeight: 700, color: 'var(--on-surface)' }}>{profile.name || 'Ayush Kumar Singh'}</div>
+          <div style={{ fontSize: '1.125rem', fontWeight: 700, color: 'var(--on-surface)' }}>{displayName}</div>
           <div style={{ fontSize: '0.8125rem', color: 'var(--on-surface-dim)' }}>
-            {profile.degree} — {profile.branch} (Sec {profile.section || '2-A'})
+            {profile?.degree || 'B.Tech'} — {profile?.branch || 'CSE'} (Sec {profile?.section || '2-A'})
           </div>
           <div className="mono" style={{ fontSize: '0.75rem', color: 'var(--primary)', marginTop: 2, fontWeight: 600 }}>
-            @{auth?.username || profile.username || 'student'} • {auth?.email || profile.email || 'Active Learner'}
+            @{auth?.username || user?.username || profile?.username || 'student'} • {auth?.email || user?.email || profile?.email || 'Active Learner'}
           </div>
         </div>
         <button
           className={editing ? 'sp-btn-secondary' : 'sp-btn-primary'}
-          onClick={() => { if (editing) handleSave(); else { setForm({ ...profile }); setEditing(true) } }}
+          onClick={() => { if (editing) handleSave(); else { setForm({ ...profile, name: displayName }); setEditing(true) } }}
           style={{ padding: '6px 14px', fontSize: '0.8125rem', flexShrink: 0 }}
         >
           {editing ? 'Save' : 'Edit'}
@@ -190,7 +191,7 @@ export default function Profile() {
         <Field label="Name" editing={editing}>
           {editing
             ? <input style={inputStyle} value={form.name || ''} onChange={e => handleChange('name', e.target.value)} />
-            : <span>{profile.name}</span>
+            : <span>{displayName}</span>
           }
         </Field>
         <Field label="Degree" editing={editing}>

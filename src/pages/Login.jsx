@@ -50,6 +50,7 @@ export default function Login() {
   const [handshake, setHandshake] = useState([])
   const [showPw, setShowPw] = useState(false)
   const timers = useRef([])
+  const inFlightRef = useRef(false)
 
   const [signin, setSignin] = useState({ identifier: '', password: '', remember: true })
   const [reg, setReg] = useState({
@@ -84,18 +85,25 @@ export default function Login() {
 
   // Runs the auth call alongside a short terminal handshake animation
   async function runAuth(task) {
+    if (inFlightRef.current) return
+    inFlightRef.current = true
     setBusy(true); setError(''); setInfo(''); setHandshake([])
     HANDSHAKE.forEach((line, i) => {
-      timers.current.push(setTimeout(() => setHandshake(h => [...h, line]), i * 280))
+      timers.current.push(setTimeout(() => setHandshake(h => [...h, line]), i * 240))
     })
-    const minDelay = new Promise(r => setTimeout(r, HANDSHAKE.length * 280 + 150))
+    const minDelay = new Promise(r => setTimeout(r, HANDSHAKE.length * 240 + 100))
     try {
       const [session] = await Promise.all([task(), minDelay])
       const firstName = session?.name?.split(' ')[0] || session?.username || 'Student'
       setHandshake(h => [...h, `[AUTH_KERNEL] Access granted — welcome, ${firstName}.`])
       sound.playSuccess()
-      timers.current.push(setTimeout(() => navigate(redirectTo, { replace: true }), 450))
+      timers.current.push(setTimeout(() => {
+        inFlightRef.current = false
+        setBusy(false)
+        navigate(redirectTo, { replace: true })
+      }, 300))
     } catch (err) {
+      inFlightRef.current = false
       timers.current.forEach(clearTimeout); timers.current = []
       setHandshake([])
       setError(err.message || 'Something went wrong. Please try again.')

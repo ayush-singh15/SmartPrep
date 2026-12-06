@@ -14,8 +14,8 @@ const TIMELINE_LANES = ['Goal selected', 'Skills mapped', 'Practice verified', '
 
 export default function Landing() {
   const navigate = useNavigate()
-  const { profile, progress } = useApp()
-  const firstName = profile?.name?.split(' ')[0] || 'student'
+  const { profile, user, auth, progress } = useApp()
+  const firstName = (user?.name || auth?.name || profile?.name || 'student').split(' ')[0]
 
   return (
     <div className="sp-home">

@@ -42,10 +42,12 @@ const STATUS_CONFIG = {
   },
 }
 
-export default function RoadmapStage({ stage, isLast }) {
+export default function RoadmapStage({ stage, index = 0, isLast }) {
   const { completeStage, toggleTopic: ctxToggleTopic, progress } = useApp()
   const [expanded, setExpanded] = useState(stage?.status === 'current')
   const [marking, setMarking] = useState(false)
+  const stageNum = Number(stage?.stageNumber ?? stage?.stage ?? index + 1) || index + 1
+  const prereqNum = Math.max(1, stageNum - 1)
 
   const cfg = STATUS_CONFIG[stage?.status] || STATUS_CONFIG.upcoming
 
@@ -140,7 +142,7 @@ export default function RoadmapStage({ stage, isLast }) {
                 color: 'var(--on-surface)', textAlign: 'left',
                 wordBreak: 'break-word', lineHeight: 1.3,
               }}>
-                Stage {stage.stage} — {stage.title}
+                Stage {stageNum} — {stage.title}
               </div>
               <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 4, flexWrap: 'wrap' }}>
                 <span className={`mono ${cfg.badgeClass}`} style={{
@@ -164,7 +166,7 @@ export default function RoadmapStage({ stage, isLast }) {
 
                 {stage.status === 'locked' && (
                   <span style={{ fontSize: '0.6875rem', color: 'var(--secondary)' }}>
-                    Prereq: Stage {stage.stage - 1} verified
+                    Prereq: Stage {prereqNum} verified
                   </span>
                 )}
               </div>
@@ -298,7 +300,7 @@ export default function RoadmapStage({ stage, isLast }) {
                 padding: '8px 10px', borderRadius: 6, background: 'var(--surface-mid)'
               }}>
                 <span className="material-symbols-outlined" style={{ fontSize: 16, color: 'var(--warning)' }}>lock_clock</span>
-                Prerequisite: Stage {stage.stage - 1} must be marked complete first.
+                Prerequisite: Stage {prereqNum} must be marked complete first.
               </div>
             )}
 

@@ -18,7 +18,8 @@ function getGreeting() {
 }
 
 export default function Dashboard() {
-  const { profile, progress, activity, practice, attempts, sessions, gamification, weakAreas: persistedWeakAreas, heroTheme, isSmartphoneMode } = useApp()
+  const { profile, user, auth, progress, getRoadmap, activity, practice, attempts, sessions, gamification, weakAreas: persistedWeakAreas, heroTheme, isSmartphoneMode } = useApp()
+  const firstName = (user?.name || auth?.name || profile?.name || 'Student').split(' ')[0]
   const navigate = useNavigate()
   const [showSession, setShowSession] = useState(false)
   const [showQuiz, setShowQuiz] = useState(false)
@@ -27,7 +28,7 @@ export default function Dashboard() {
   const activeQuote = activeHero.quotes[quoteIndex % activeHero.quotes.length]
 
   const goalId = progress?.goalId || 'backend-developer'
-  const roadmap = goalId === 'backend-developer' ? BACKEND_ROADMAP : (OTHER_ROADMAPS[goalId] || [])
+  const roadmap = getRoadmap()
   const currentStageData = roadmap.find(s => s.id === progress?.currentStageId)
   const nextLockedStage = roadmap.find(s => !((progress?.completedStages || []).includes(s.id)) && s.id !== progress?.currentStageId)
   const touched = [...(progress?.completedStages || []), progress?.currentStageId].filter(Boolean)
@@ -79,7 +80,7 @@ export default function Dashboard() {
               </span>
             </div>
             <h1 className="font-display text-2xl sm:text-[26px] font-bold text-[var(--on-surface)] tracking-tight leading-tight">
-              {getGreeting()}, {profile?.name || 'Ayush'}
+              {getGreeting()}, {firstName}
             </h1>
             <p className="text-sm text-[var(--on-surface-dim)] mt-1.5">
               {profile?.degree || 'Student'} {profile?.branch || 'CSE'} · {profile?.semester || profile?.year || 'Active Learner'}
