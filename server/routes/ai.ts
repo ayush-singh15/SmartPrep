@@ -9,6 +9,9 @@ import { validateBody } from '../middleware/validation.js'
 import { prisma } from '../lib/prisma.js'
 import { successResponse, createErrorResponse, ErrorCodes, HttpStatus } from '../lib/api-response.js'
 import { getMentorProviderStatus, runMentorAgent, StudentContext } from '../services/mentor-agent.js'
+import { fetchCachedGoalDetail } from './goals.js'
+import { checkDistributedLimit } from '../lib/distributed-rate-limit.js'
+import { getOrCreateTrackProgress } from '../lib/progress-helper.js'
 
 const router = Router()
 
@@ -43,7 +46,7 @@ const mentorQuerySchema = z.object({
 
 async function buildStudentContext(userId: string): Promise<StudentContext | null> {
   const [progress, profile, weakAreas, practice, attempts] = await Promise.all([
-    prisma.progress.findUnique({ where: { userId } }),
+    getOrCreateTrackProgress(userId),
     prisma.profile.findUnique({ where: { userId } }),
     prisma.weakArea.findMany({ where: { userId, resolved: false } }),
     prisma.practiceItem.findMany({ where: { userId, status: { not: 'DONE' } }, take: 10 }),
@@ -51,10 +54,7 @@ async function buildStudentContext(userId: string): Promise<StudentContext | nul
   ])
 
   const goalId = progress?.goalId || profile?.currentGoalId || 'backend-developer'
-  const roadmap = await prisma.goal.findUnique({
-    where: { id: goalId },
-    include: { stages: { orderBy: { stageNumber: 'asc' } } },
-  })
+  const roadmap = await fetchCachedGoalDetail(goalId)
 
   const completed = progress?.completedStages || []
   const stages = roadmap?.stages || []
@@ -102,6 +102,20 @@ router.post('/kernel', validateBody(mentorQuerySchema), asyncHandler(async (req:
   if (!req.userId) {
     res.status(HttpStatus.UNAUTHORIZED).json(
       createErrorResponse(ErrorCodes.UNAUTHORIZED, 'Authentication required', HttpStatus.UNAUTHORIZED)
+    )
+    return
+  }
+
+  // Per-user LLM rate limit (protects shared API keys from automated abuse)
+  const aiLimit = await checkDistributedLimit('ai', req.userId, 40, '1 h')
+  if (!aiLimit.success) {
+    res.status(HttpStatus.TOO_MANY_REQUESTS).json(
+      createErrorResponse(
+        ErrorCodes.RATE_LIMITED,
+        'AI Mentor hourly limit reached. Take a short practice break and try again soon.',
+        HttpStatus.TOO_MANY_REQUESTS,
+        { retryAfter: Math.max(1, Math.ceil((aiLimit.reset - Date.now()) / 1000)) }
+      )
     )
     return
   }

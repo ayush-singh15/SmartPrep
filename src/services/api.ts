@@ -27,6 +27,7 @@ export interface User {
   lastLoginAt?: string
   profile?: Profile
   progress?: Progress
+  allTrackProgress?: Progress[]
   gamification?: Gamification
 }
 
@@ -231,6 +232,21 @@ export interface WeeklyStats {
   streak: number
 }
 
+export interface LeaderboardEntry {
+  rank: number
+  userId: string
+  name: string
+  handle: string
+  goalId: string
+  branch: string
+  xp: number
+  solved: number
+  streak: number
+  weeklyHours: number
+  overallPercent: number
+  isCurrentUser: boolean
+}
+
 // ============================================
 // API CLIENT
 // ============================================
@@ -268,13 +284,19 @@ class ApiClient {
     }
   }
 
-  private async request<T>(endpoint: string, options: RequestInit = {}, allowRefresh = true): Promise<ApiResponse<T>> {
+  private async request<T>(
+    endpoint: string,
+    options: RequestInit = {},
+    allowRefresh = true,
+    timeoutMs = 12000
+  ): Promise<ApiResponse<T>> {
     const url = `${this.baseUrl}${endpoint}`
-    const storedToken = !endpoint.startsWith('/auth/') ? this.getStoredAccessToken() : null
+    const isPublicAnonRequest = options.credentials === 'omit'
+    const storedToken = !isPublicAnonRequest && !endpoint.startsWith('/auth/') ? this.getStoredAccessToken() : null
 
     const { headers: optionHeaders, signal: callerSignal, ...restOptions } = options
     const timeoutController = !callerSignal && typeof AbortController !== 'undefined' ? new AbortController() : null
-    const timeoutId = timeoutController ? setTimeout(() => timeoutController.abort(), 12000) : null
+    const timeoutId = timeoutController ? setTimeout(() => timeoutController.abort(), timeoutMs) : null
 
     const config: RequestInit = {
       credentials: 'include', // Important for cookies
@@ -330,7 +352,7 @@ class ApiClient {
             ;(sessionErr as any).code = 'SESSION_EXPIRED'
             throw sessionErr
           }
-          return this.request<T>(endpoint, options, false)
+          return this.request<T>(endpoint, options, false, timeoutMs)
         }
         // Create error with status code
         const error = new Error(data.message || data.error || `HTTP ${response.status}`)
@@ -423,11 +445,26 @@ class ApiClient {
   }
 
   // ============================================
-  // GOALS
+  // BOOTSTRAP & GOALS
   // ============================================
 
+  async getBootstrap() {
+    return this.request<{
+      goals: Goal[]
+      user: User
+      progress: Progress | null
+      allTrackProgress: Progress[]
+      activity: Activity[]
+      sessions: StudySession[]
+      weakAreas: WeakArea[]
+      weeklyHours: number
+      practice: PracticeItem[]
+      attempts: PracticeAttempt[]
+    }>('/bootstrap')
+  }
+
   async getGoals() {
-    return this.request<{ goals: Goal[] }>('/goals')
+    return this.request<{ goals: Goal[] }>('/goals', { credentials: 'omit' }, false)
   }
 
   async getGoal(goalId: string) {
@@ -449,16 +486,21 @@ class ApiClient {
   }
 
   async selectGoal(goalId: string) {
-    return this.request('/roadmap/select-goal', {
+    return this.request<{
+      goalId: string
+      currentStageId?: string | null
+      progress?: Progress
+      allTrackProgress?: Progress[]
+    }>('/roadmap/select-goal', {
       method: 'POST',
       body: JSON.stringify({ goalId }),
     })
   }
 
-  async completeStage(stageId: string) {
+  async completeStage(stageId: string, score?: number) {
     return this.request<{ progress: Progress; completedStage?: Stage }>('/roadmap/complete-stage', {
       method: 'POST',
-      body: JSON.stringify({ stageId }),
+      body: JSON.stringify({ stageId, ...(typeof score === 'number' ? { score } : {}) }),
     })
   }
 
@@ -476,6 +518,7 @@ class ApiClient {
   async getProgress() {
     return this.request<{
       progress: Progress
+      allTrackProgress?: Progress[]
       activity: Activity[]
       sessions: StudySession[]
       weakAreas: WeakArea[]
@@ -483,15 +526,28 @@ class ApiClient {
     }>('/progress')
   }
 
-  async logSession(durationMinutes: number, stageId?: string) {
-    return this.request('/progress/session', {
+  async logSession(durationMinutes: number, stageId?: string, note?: string) {
+    return this.request<{
+      progress: Progress
+      session: StudySession
+      gamification?: Gamification
+      xpEarned?: number
+    }>('/progress/session', {
       method: 'POST',
-      body: JSON.stringify({ durationMinutes, stageId }),
+      body: JSON.stringify({ durationMinutes, stageId, ...(note ? { note } : {}) }),
     })
   }
 
   async getWeeklyStats() {
     return this.request<WeeklyStats>('/progress/weekly')
+  }
+
+  async getLeaderboard() {
+    return this.request<{
+      leaderboard: LeaderboardEntry[]
+      currentUserRank: number | null
+      updatedAt: string
+    }>('/progress/leaderboard')
   }
 
   // ============================================
@@ -544,10 +600,16 @@ class ApiClient {
     language: string
     testCases?: Array<{ id: number; input: string; expected: string }>
   }) {
-    return this.request('/practice/review', {
+    return this.request<{
+      attempt: PracticeAttempt
+      runResult?: CodeExecutionResult | null
+      item?: PracticeItem
+      quality: 'GOOD' | 'NEEDS_DETAIL' | 'POOR'
+      message?: string
+    }>('/practice/review', {
       method: 'POST',
       body: JSON.stringify(data),
-    })
+    }, true, 35000)
   }
 
   async removePracticeQuestion(questionId: string) {
@@ -579,7 +641,7 @@ class ApiClient {
     return this.request<AIReply>('/ai/kernel', {
       method: 'POST',
       body: JSON.stringify({ message }),
-    })
+    }, true, 35000)
   }
 
   async queryMentor(payload: {
@@ -599,7 +661,7 @@ class ApiClient {
     }>('/ai/kernel', {
       method: 'POST',
       body: JSON.stringify(payload),
-    })
+    }, true, 35000)
   }
 
   async submitAIFeedback(payload: { interactionId: string; feedback: 'HELPFUL' | 'NOT_HELPFUL' }) {
@@ -644,7 +706,7 @@ class ApiClient {
     return this.request<CodeExecutionResult>('/code/run', {
       method: 'POST',
       body: JSON.stringify(data),
-    })
+    }, true, 35000)
   }
 
   async getCodeHistory(params?: { limit?: number; offset?: number }) {

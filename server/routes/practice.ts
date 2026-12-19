@@ -16,6 +16,8 @@ import {
 } from '../lib/validators.js'
 import { successResponse, createErrorResponse, ErrorCodes, HttpStatus } from '../lib/api-response.js'
 import { runJudge0 } from '../services/code-runner.js'
+import { checkDistributedLimit } from '../lib/distributed-rate-limit.js'
+import { computeUpdatedStreak } from '../lib/progress-helper.js'
 
 const router = Router()
 const MAX_PAGE_SIZE = 50
@@ -171,73 +173,57 @@ router.post('/solve', validateBody(markPracticeSolvedSchema), asyncHandler(async
     return
   }
 
+  const wasAlreadyDone = item.status === 'DONE'
+
   const updated = await prisma.practiceItem.update({
     where: { id: questionId },
-    data: { status: 'DONE', solvedAt: new Date() },
+    data: { status: 'DONE', solvedAt: item.solvedAt || new Date() },
   })
 
-  // Update gamification (XP, streak, badges)
-  const gamification = await prisma.gamification.findUnique({ where: { userId: req.userId } })
-  if (gamification) {
-    const today = new Date()
-    today.setHours(0, 0, 0, 0)
-    const yesterday = new Date(today)
-    yesterday.setDate(yesterday.getDate() - 1)
+  // Award XP & streak only once per question (prevents repeat-solve XP farming)
+  if (!wasAlreadyDone) {
+    const gamification = await prisma.gamification.findUnique({ where: { userId: req.userId } })
+    if (gamification) {
+      const newStreak = computeUpdatedStreak(gamification.streak, gamification.lastSolvedDate)
+      const solvedCount = gamification.solvedCount + 1
+      const newXp = gamification.xp + 40
 
-    const lastSolved = gamification.lastSolvedDate ? new Date(gamification.lastSolvedDate) : null
-    let newStreak = gamification.streak
+      const badgeRules = [
+        { id: 'first-solve', condition: solvedCount >= 1 },
+        { id: 'ten-solves', condition: solvedCount >= 10 },
+        { id: 'fifty-solves', condition: solvedCount >= 50 },
+        { id: 'seven-day-streak', condition: newStreak >= 7 },
+        { id: 'thirty-day-streak', condition: newStreak >= 30 },
+      ]
 
-    if (lastSolved) {
-      lastSolved.setHours(0, 0, 0, 0)
-      if (lastSolved.getTime() === yesterday.getTime()) {
-        newStreak = gamification.streak + 1
-      } else if (lastSolved.getTime() !== today.getTime()) {
-        newStreak = 1
-      }
-    } else {
-      newStreak = 1
+      const newBadges = badgeRules
+        .filter((b) => b.condition && !gamification.badges.includes(b.id))
+        .map((b) => b.id)
+
+      await prisma.gamification.update({
+        where: { userId: req.userId },
+        data: {
+          xp: newXp,
+          solvedCount,
+          lastSolvedDate: new Date(),
+          streak: newStreak,
+          bestStreak: Math.max(gamification.bestStreak, newStreak),
+          badges: [...gamification.badges, ...newBadges],
+        },
+      })
     }
 
-    const solvedCount = gamification.solvedCount + 1
-    const newXp = gamification.xp + 40
-
-    // Check badges
-    const badgeRules = [
-      { id: 'first-solve', condition: solvedCount >= 1 },
-      { id: 'ten-solves', condition: solvedCount >= 10 },
-      { id: 'fifty-solves', condition: solvedCount >= 50 },
-      { id: 'seven-day-streak', condition: newStreak >= 7 },
-      { id: 'thirty-day-streak', condition: newStreak >= 30 },
-    ]
-
-    const newBadges = badgeRules
-      .filter(b => b.condition && !gamification.badges.includes(b.id))
-      .map(b => b.id)
-
-    await prisma.gamification.update({
-      where: { userId: req.userId },
+    await prisma.activity.create({
       data: {
-        xp: newXp,
-        solvedCount,
-        lastSolvedDate: today,
-        streak: newStreak,
-        bestStreak: Math.max(gamification.bestStreak, newStreak),
-        badges: [...gamification.badges, ...newBadges],
+        userId: req.userId,
+        text: `Solved: ${item.title}`,
+        time: 'Just now',
+        color: 'tertiary',
       },
     })
   }
 
-  // Log activity
-  await prisma.activity.create({
-    data: {
-      userId: req.userId,
-      text: `Solved: ${item.title}`,
-      time: 'Just now',
-      color: 'tertiary',
-    },
-  })
-
-  res.json(successResponse({ item: updated }, 'Question marked as solved'))
+  res.json(successResponse({ item: updated, xpAwarded: !wasAlreadyDone }, 'Question marked as solved'))
 }))
 
 // ============================================
@@ -253,6 +239,17 @@ router.post('/attempt', validateBody(recordPracticeAttemptSchema), asyncHandler(
   }
 
   const { questionId, title, topic, answerLength, quality, feedback } = req.body
+
+  // Enforce ownership to prevent cross-user IDOR attempt injection
+  const existingItem = await prisma.practiceItem.findFirst({
+    where: { id: questionId, userId: req.userId },
+  })
+  if (!existingItem) {
+    res.status(HttpStatus.NOT_FOUND).json(
+      createErrorResponse(ErrorCodes.NOT_FOUND, 'Question not found', HttpStatus.NOT_FOUND)
+    )
+    return
+  }
 
   const attempt = await prisma.practiceAttempt.create({
     data: {
@@ -284,23 +281,68 @@ router.post('/review', validateBody(reviewSolutionSchema), asyncHandler(async (r
 
   const { questionId, title, topic, solution, language, testCases } = req.body
 
-  // Run code through Judge0
-  let runResult = null
-  if (testCases && testCases.length > 0) {
+  // Enforce ownership check (blocks IDOR writes on another student's PracticeItem)
+  const existingItem = await prisma.practiceItem.findFirst({
+    where: { id: questionId, userId: req.userId },
+  })
+  if (!existingItem) {
+    res.status(HttpStatus.NOT_FOUND).json(
+      createErrorResponse(ErrorCodes.NOT_FOUND, 'Question not found', HttpStatus.NOT_FOUND)
+    )
+    return
+  }
+
+  // Run code through Judge0 when test cases are provided
+  let testResults: any[] | null = null
+  let runnerError: string | null = null
+
+  if (Array.isArray(testCases) && testCases.length > 0) {
+    const distributedLimit = await checkDistributedLimit('code', req.userId, 20, '1 h')
+    if (!distributedLimit.success) {
+      res.status(HttpStatus.TOO_MANY_REQUESTS).json(
+        createErrorResponse(
+          ErrorCodes.RATE_LIMITED,
+          'Code execution limit reached. Try again later.',
+          HttpStatus.TOO_MANY_REQUESTS,
+          { retryAfter: Math.max(1, Math.ceil((distributedLimit.reset - Date.now()) / 1000)) }
+        )
+      )
+      return
+    }
+
     try {
-      runResult = await runJudge0({ language, code: solution, testCases })
+      testResults = await runJudge0({ language, code: solution, testCases })
     } catch (error) {
       console.error('Code runner error:', error)
-      runResult = { status: 'ERROR', message: 'Code runner unavailable', results: [] }
+      runnerError = 'Code runner unavailable — test cases could not be verified'
     }
   }
 
-  // Determine quality based on code + reasoning
-  const hasCode = /(function|class|return|for|while|if|const|let|int|public|def)/i.test(solution)
-  const hasReasoning = /(complexity|because|approach|algorithm|time|space)/i.test(solution)
-  const quality = hasCode && hasReasoning ? 'GOOD' : 'NEEDS_DETAIL'
+  // Determine quality based on code + reasoning AND test execution outcome
+  const hasCode = /(function|class|return|for|while|if|const|let|int|public|def|#include)/i.test(solution)
+  const hasReasoning = /(complexity|o\s*\(|because|approach|algorithm|time|space)/i.test(solution)
+  const testsExecuted = Array.isArray(testResults) && testResults.length > 0
+  const allTestsPassed = testsExecuted
+    ? testResults!.every((r: any) => r.passed === true)
+    : !runnerError
 
-  const runSummary = runResult && !Array.isArray(runResult) ? runResult : null
+  const quality: 'GOOD' | 'NEEDS_DETAIL' | 'POOR' =
+    !allTestsPassed
+      ? 'POOR'
+      : hasCode && hasReasoning
+        ? 'GOOD'
+        : 'NEEDS_DETAIL'
+
+  const feedbackMessage = runnerError
+    ? runnerError
+    : testsExecuted && !allTestsPassed
+      ? `One or more test cases failed (${testResults!.filter((r: any) => r.passed).length}/${testResults!.length} passed). Fix failing cases before marking solved.`
+      : quality === 'GOOD'
+        ? 'Solution verified — code and complexity reasoning look solid.'
+        : 'Add a short comment explaining your approach and Time/Space O(...) complexity.'
+
+  const canMarkSolved = quality === 'GOOD' && allTestsPassed
+  const shouldAwardXp = canMarkSolved && existingItem.status !== 'DONE'
 
   // Record attempt
   const attempt = await prisma.practiceAttempt.create({
@@ -311,50 +353,68 @@ router.post('/review', validateBody(reviewSolutionSchema), asyncHandler(async (r
       topic,
       answerLength: solution.length,
       quality,
-      feedback: runSummary?.message || (quality === 'GOOD' ? 'Good solution' : 'Add reasoning and complexity analysis'),
-      xpAwarded: quality === 'GOOD' && (!runSummary || runSummary.status === 'PASSED'),
+      feedback: feedbackMessage,
+      xpAwarded: shouldAwardXp,
     },
   })
 
-  // If good quality and tests pass, mark as solved
-  let item = null
-  if (quality === 'GOOD' && (!runSummary || runSummary.status === 'PASSED')) {
+  // Only mark DONE when quality === 'GOOD' AND all executed test cases passed
+  let item = existingItem
+  if (canMarkSolved) {
     item = await prisma.practiceItem.update({
       where: { id: questionId },
-      data: { status: 'DONE', solvedAt: new Date() },
+      data: { status: 'DONE', solvedAt: existingItem.solvedAt || new Date() },
     })
 
-    // Update gamification consistently with the /practice/solve endpoint.
-    const gamification = await prisma.gamification.findUnique({ where: { userId: req.userId } })
-    if (gamification) {
-      const today = new Date()
-      today.setHours(0, 0, 0, 0)
-      const yesterday = new Date(today)
-      yesterday.setDate(today.getDate() - 1)
-      const lastSolved = gamification.lastSolvedDate ? new Date(gamification.lastSolvedDate) : null
-      if (lastSolved) lastSolved.setHours(0, 0, 0, 0)
-      const newStreak = !lastSolved ? 1 : lastSolved.getTime() === yesterday.getTime() ? gamification.streak + 1 : lastSolved.getTime() === today.getTime() ? gamification.streak : 1
-      const solvedCount = gamification.solvedCount + 1
-      const badgeRules = [{ id: 'first-solve', condition: solvedCount >= 1 }, { id: 'ten-solves', condition: solvedCount >= 10 }, { id: 'fifty-solves', condition: solvedCount >= 50 }, { id: 'seven-day-streak', condition: newStreak >= 7 }, { id: 'thirty-day-streak', condition: newStreak >= 30 }]
-      const newBadges = badgeRules.filter(badge => badge.condition && !gamification.badges.includes(badge.id)).map(badge => badge.id)
-      await prisma.gamification.update({ where: { userId: req.userId }, data: { xp: gamification.xp + 40, solvedCount, lastSolvedDate: new Date(), streak: newStreak, bestStreak: Math.max(gamification.bestStreak, newStreak), badges: [...gamification.badges, ...newBadges] } })
+    if (shouldAwardXp) {
+      const gamification = await prisma.gamification.findUnique({ where: { userId: req.userId } })
+      if (gamification) {
+        const newStreak = computeUpdatedStreak(gamification.streak, gamification.lastSolvedDate)
+        const solvedCount = gamification.solvedCount + 1
+        const badgeRules = [
+          { id: 'first-solve', condition: solvedCount >= 1 },
+          { id: 'ten-solves', condition: solvedCount >= 10 },
+          { id: 'fifty-solves', condition: solvedCount >= 50 },
+          { id: 'seven-day-streak', condition: newStreak >= 7 },
+          { id: 'thirty-day-streak', condition: newStreak >= 30 },
+        ]
+        const newBadges = badgeRules
+          .filter((badge) => badge.condition && !gamification.badges.includes(badge.id))
+          .map((badge) => badge.id)
+        await prisma.gamification.update({
+          where: { userId: req.userId },
+          data: {
+            xp: gamification.xp + 40,
+            solvedCount,
+            lastSolvedDate: new Date(),
+            streak: newStreak,
+            bestStreak: Math.max(gamification.bestStreak, newStreak),
+            badges: [...gamification.badges, ...newBadges],
+          },
+        })
+      }
+      await prisma.activity.create({
+        data: {
+          userId: req.userId,
+          text: `Solved: ${title}`,
+          time: 'Just now',
+          color: 'tertiary',
+        },
+      })
     }
-    await prisma.activity.create({
-      data: {
-        userId: req.userId,
-        text: `Solved: ${title}`,
-        time: 'Just now',
-        color: 'tertiary',
-      },
-    })
   }
 
   res.json(successResponse({
     attempt,
-    runResult,
+    runResult: runnerError
+      ? { status: 'ERROR', passed: false, message: runnerError, results: [] }
+      : testResults
+        ? { status: allTestsPassed ? 'PASSED' : 'FAILED', passed: allTestsPassed, message: feedbackMessage, results: testResults }
+        : null,
     item,
     quality,
-  }, quality === 'GOOD' ? 'Solution reviewed successfully' : 'Solution needs more detail'))
+    message: feedbackMessage,
+  }, feedbackMessage))
 }))
 
 // ============================================

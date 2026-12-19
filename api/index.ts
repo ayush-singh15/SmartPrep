@@ -13,7 +13,9 @@ import { authMiddleware, optionalAuthMiddleware } from '../server/middleware/aut
 import { validateBody } from '../server/middleware/validation.js'
 
 // Import route handlers
+import crypto from 'crypto'
 import authRoutes from '../server/routes/auth.js'
+import bootstrapRoutes from '../server/routes/bootstrap.js'
 import profileRoutes from '../server/routes/profile.js'
 import goalRoutes from '../server/routes/goals.js'
 import roadmapRoutes from '../server/routes/roadmap.js'
@@ -50,11 +52,13 @@ const allowedOrigins = [
   process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : undefined,
 ].filter(Boolean)
 
+const SMARTPREP_VERCEL_PREVIEW_RE = /^https:\/\/smartprep(?:-[a-z0-9-]+)?\.vercel\.app$/i
+
 app.use(cors({
   origin: (origin, callback) => {
-    // Allow requests with no origin (mobile apps, curl, etc.)
+    // Allow requests with no origin (server-to-server, CLI health checks)
     if (!origin) return callback(null, true)
-    if (allowedOrigins.includes(origin) || origin.endsWith('.vercel.app')) {
+    if (allowedOrigins.includes(origin) || SMARTPREP_VERCEL_PREVIEW_RE.test(origin)) {
       return callback(null, true)
     }
     callback(new Error('Not allowed by CORS'))
@@ -64,35 +68,54 @@ app.use(cors({
   allowedHeaders: ['Content-Type', 'Authorization', 'Cookie'],
 }))
 
-// Body parsing
-app.use(express.json({ limit: '10mb' }))
-app.use(express.urlencoded({ extended: true, limit: '10mb' }))
+// Body parsing (bounded to prevent memory DoS on public routes)
+app.use(express.json({ limit: '512kb' }))
+app.use(express.urlencoded({ extended: true, limit: '512kb' }))
 app.use(cookieParser())
 
-// Global rate limiting
+// Global rate limiting (per-user token hash when authenticated, high shared-NAT IP ceiling for public traffic)
+function extractAuthToken(req: Request): string | undefined {
+  const header = req.headers.authorization
+  if (header?.startsWith('Bearer ')) return header.slice(7)
+  return req.cookies?.access_token
+}
+
 const globalLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 100, // 100 requests per window
+  max: (req: Request) => (extractAuthToken(req) ? 1200 : 5000),
+  keyGenerator: (req: Request) => {
+    const token = extractAuthToken(req)
+    if (token) {
+      return `u:${crypto.createHash('sha256').update(token).digest('hex').slice(0, 20)}`
+    }
+    return `ip:${req.ip || 'unknown'}`
+  },
+  skip: (req: Request) => req.method === 'GET' && (req.path === '/api/health' || req.path === '/api/goals'),
   message: { success: false, error: 'RATE_LIMITED', message: 'Too many requests, please try again later' },
   standardHeaders: true,
   legacyHeaders: false,
+  validate: { xForwardedForHeader: false, default: false },
 })
 app.use(globalLimiter)
 
-// Stricter rate limiting for auth endpoints
+// Stricter rate limiting ONLY for credential-guessing auth endpoints (not /me or /refresh)
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 30, // 30 attempts per window (friendly for shared college Wi-Fi / demo switching)
+  max: 30, // 30 attempts per window per IP
+  skip: (req: Request) =>
+    req.method === 'GET' || req.path === '/refresh' || req.path === '/logout' || req.path === '/me',
   message: { success: false, error: 'RATE_LIMITED', message: 'Too many login attempts, please try again later' },
   standardHeaders: true,
   legacyHeaders: false,
 })
 
 // ============================================
-// HEALTH CHECK
+// HEALTH CHECK (Edge-cached for instant probes & 1,000+ user bursts)
 // ============================================
 
 app.get('/api/health', (_req: Request, res: Response) => {
+  res.setHeader('Cache-Control', 'public, max-age=5, s-maxage=15, stale-while-revalidate=60')
+  res.setHeader('CDN-Cache-Control', 'public, s-maxage=15, stale-while-revalidate=60')
   res.json({
     success: true,
     data: {
@@ -115,6 +138,7 @@ app.use('/api/auth', authLimiter, authRoutes)
 // PROTECTED ROUTES (auth required)
 // ============================================
 
+app.use('/api/bootstrap', authMiddleware, bootstrapRoutes)
 app.use('/api/profile', authMiddleware, profileRoutes)
 app.use('/api/goals', optionalAuthMiddleware, goalRoutes)
 app.use('/api/roadmap', authMiddleware, roadmapRoutes)

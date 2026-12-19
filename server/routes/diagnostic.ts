@@ -7,6 +7,7 @@ import { validateBody } from '../middleware/validation.js'
 import { prisma } from '../lib/prisma.js'
 import { submitDiagnosticSchema } from '../lib/validators.js'
 import { successResponse, createErrorResponse, ErrorCodes, HttpStatus } from '../lib/api-response.js'
+import { getOrLoadCached } from '../lib/runtime-cache.js'
 
 const router = Router()
 
@@ -15,24 +16,25 @@ const router = Router()
 // ============================================
 
 router.get('/quiz', asyncHandler(async (_req: Request, res: Response) => {
-  const questions = await prisma.diagnosticQuestion.findMany({
-    where: { active: true },
-    orderBy: { order: 'asc' },
-    select: {
-      id: true,
-      topic: true,
-      question: true,
-      options: true,
-      explanation: true,
-    },
+  const sanitized = await getOrLoadCached('diagnostic:quiz', 10 * 60_000, async () => {
+    const questions = await prisma.diagnosticQuestion.findMany({
+      where: { active: true },
+      orderBy: { order: 'asc' },
+      select: {
+        id: true,
+        topic: true,
+        question: true,
+        options: true,
+        explanation: true,
+      },
+    })
+    return questions.map((q) => ({
+      ...q,
+      options: (q.options as any[]).map((o) => ({ text: o.text })),
+    }))
   })
 
-  // Sanitize: remove correct answer from options
-  const sanitized = questions.map(q => ({
-    ...q,
-    options: (q.options as any[]).map(o => ({ text: o.text })),
-  }))
-
+  res.setHeader('Cache-Control', 'private, max-age=300')
   res.json(successResponse({ questions: sanitized }))
 }))
 

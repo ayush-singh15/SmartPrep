@@ -1,7 +1,7 @@
 // SmartPrep App Context - Production Version
 // Global state management with backend sync
 
-import { createContext, useContext, useState, useEffect, useCallback, useRef, ReactNode } from 'react'
+import { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef, ReactNode } from 'react'
 import { api, User, Profile, Progress, Activity, StudySession, PracticeItem, PracticeAttempt, Gamification, WeakArea, Stage, Goal } from '../services/api'
 import { authService, AuthSession } from '../services/auth'
 import { getItem, setItem, STORAGE_KEYS } from '../utils/storage'
@@ -204,7 +204,10 @@ export function AppProvider({ children }: AppProviderProps) {
   const [progress, setProgress] = useState<Progress | null>(() =>
     authService.isAuthenticated() ? getItem(STORAGE_KEYS.PROGRESS, DEFAULT_PROGRESS) : DEFAULT_PROGRESS
   )
-  const [goals, setGoals] = useState<Goal[]>([])
+  const [goals, setGoals] = useState<Goal[]>(() => {
+    const cached = getItem<Goal[]>('smartprep_goals' as any, [])
+    return cached.length > 0 ? cached : (MOCK_GOALS as unknown as Goal[])
+  })
   const [sessions, setSessions] = useState<StudySession[]>(() =>
     authService.isAuthenticated() ? getItem(STORAGE_KEYS.SESSIONS, []) : []
   )
@@ -348,93 +351,72 @@ export function AppProvider({ children }: AppProviderProps) {
     setItem('smartprep_view_mode' as any, mode)
   }, [])
 
-  // Initialize: load goals and sync with backend
-  useEffect(() => {
-    let mounted = true
-
-    async function initialize() {
-      setIsLoading(true)
-      setError(null)
-
-      try {
-        // Load goals
-        const goalsResponse = await api.getGoals()
-        if (goalsResponse.success && goalsResponse.data) {
-          setGoals(goalsResponse.data.goals)
-        }
-
-        // Sync with backend if authenticated
-        if (isAuthenticated) {
-          await syncWithBackend()
-        }
-
-        setBackendStatus('online')
-      } catch (err) {
-        console.warn('Backend unavailable, using local data:', err)
-        setBackendStatus('offline')
-        // Load goals from localStorage as fallback
-        const localGoals = getItem<Goal[]>('smartprep_goals' as any, [])
-        if (localGoals.length > 0) setGoals(localGoals)
-      } finally {
-        if (mounted) setIsLoading(false)
-      }
-    }
-
-    initialize()
-
-    return () => { mounted = false }
-  }, [isAuthenticated])
-
-  // Sync with backend (single-flight deduplicated)
+  // Single-wave backend sync via /api/bootstrap (eliminates 4-request startup waterfall)
   const syncWithBackend = useCallback(async () => {
     if (!authService.isAuthenticated()) return
     if (syncInFlightRef.current) return syncInFlightRef.current
 
     const run = (async () => {
       try {
-        const [profileRes, progressRes, practiceRes] = await Promise.all([
-          api.getProfile().catch(() => null),
-          api.getProgress().catch(() => null),
-          api.getPracticeQuestions().catch(() => null),
-        ])
-
+        const bootRes = await api.getBootstrap()
         if (!authService.isAuthenticated()) return
 
-        if (profileRes?.success && profileRes.data?.user) {
-          const apiUser = profileRes.data.user
-          const activeSession = authService.getSession()
-          const mergedProfile: Profile = {
-            ...(apiUser.profile || DEFAULT_PROFILE),
-            name: apiUser.name || activeSession?.name || '',
-            username: apiUser.username || activeSession?.username || '',
-            email: apiUser.email || activeSession?.email || '',
-          }
-          setProfile(mergedProfile)
-          setItem(STORAGE_KEYS.PROFILE, mergedProfile)
-          setUser(apiUser)
-          if (apiUser.gamification) {
-            setGamification(apiUser.gamification)
-            setItem(STORAGE_KEYS.GAMIFICATION, apiUser.gamification)
-          }
-        }
+        if (bootRes?.success && bootRes.data) {
+          const {
+            goals: freshGoals,
+            user: apiUser,
+            progress: prog,
+            sessions: freshSessions,
+            activity: freshActivity,
+            weakAreas: freshWeak,
+            practice: freshPractice,
+            attempts: freshAttempts,
+          } = bootRes.data
 
-        if (progressRes?.success && progressRes.data) {
-          const prog = progressRes.data.progress
-          setProgress(prog)
-          setItem(STORAGE_KEYS.PROGRESS, prog)
-          setSessions(progressRes.data.sessions || [])
-          setItem(STORAGE_KEYS.SESSIONS, progressRes.data.sessions || [])
-          setActivity(progressRes.data.activity || [])
-          setItem(STORAGE_KEYS.ACTIVITY, progressRes.data.activity || [])
-          setWeakAreas(progressRes.data.weakAreas || [])
-        }
+          if (Array.isArray(freshGoals) && freshGoals.length > 0) {
+            setGoals(freshGoals)
+            setItem('smartprep_goals' as any, freshGoals)
+          }
 
-        if (practiceRes?.success && practiceRes.data?.items) {
-          setPractice(practiceRes.data.items)
-          setItem(STORAGE_KEYS.PRACTICE, practiceRes.data.items)
+          if (apiUser) {
+            const activeSession = authService.getSession()
+            const mergedProfile: Profile = {
+              ...(apiUser.profile || DEFAULT_PROFILE),
+              name: apiUser.name || activeSession?.name || '',
+              username: apiUser.username || activeSession?.username || '',
+              email: apiUser.email || activeSession?.email || '',
+            }
+            setProfile(mergedProfile)
+            setItem(STORAGE_KEYS.PROFILE, mergedProfile)
+            setUser(apiUser)
+            if (apiUser.gamification) {
+              setGamification(apiUser.gamification)
+              setItem(STORAGE_KEYS.GAMIFICATION, apiUser.gamification)
+            }
+          }
+
+          if (prog) {
+            setProgress(prog)
+            setItem(STORAGE_KEYS.PROGRESS, prog)
+          }
+          setSessions(freshSessions || [])
+          setItem(STORAGE_KEYS.SESSIONS, freshSessions || [])
+          setActivity(freshActivity || [])
+          setItem(STORAGE_KEYS.ACTIVITY, freshActivity || [])
+          setWeakAreas(freshWeak || [])
+
+          if (Array.isArray(freshPractice)) {
+            setPractice(freshPractice)
+            setItem(STORAGE_KEYS.PRACTICE, freshPractice)
+          }
+          if (Array.isArray(freshAttempts)) {
+            setAttempts(freshAttempts)
+            setItem(STORAGE_KEYS.ATTEMPTS, freshAttempts)
+          }
+          setBackendStatus('online')
         }
       } catch (err) {
-        console.warn('Backend sync failed:', err)
+        console.warn('Backend bootstrap sync failed:', err)
         setBackendStatus('offline')
       } finally {
         syncInFlightRef.current = null
@@ -444,6 +426,36 @@ export function AppProvider({ children }: AppProviderProps) {
     syncInFlightRef.current = run
     return run
   }, [])
+
+  // Initialize: render cached shell immediately, revalidate in 1 single network call
+  useEffect(() => {
+    let mounted = true
+
+    async function initialize() {
+      setError(null)
+      try {
+        if (isAuthenticated) {
+          await syncWithBackend()
+        } else {
+          const goalsResponse = await api.getGoals()
+          if (goalsResponse.success && goalsResponse.data?.goals?.length) {
+            setGoals(goalsResponse.data.goals)
+            setItem('smartprep_goals' as any, goalsResponse.data.goals)
+          }
+          if (mounted) setBackendStatus('online')
+        }
+      } catch (err) {
+        console.warn('Backend unavailable, using cached local data:', err)
+        if (mounted) setBackendStatus('offline')
+      } finally {
+        if (mounted) setIsLoading(false)
+      }
+    }
+
+    initialize()
+
+    return () => { mounted = false }
+  }, [isAuthenticated, syncWithBackend])
 
   // Periodic sync
   useEffect(() => {
@@ -976,74 +988,84 @@ export function AppProvider({ children }: AppProviderProps) {
   // RENDER
   // ============================================
 
+  const contextValue = useMemo<AppContextValue>(() => ({
+    // Auth
+    auth,
+    user,
+    isAuthenticated,
+    login,
+    register,
+    demoLogin,
+    logout,
+    refreshSession,
+
+    // Profile
+    profile,
+    updateProfile,
+
+    // Progress & Roadmap
+    progress,
+    goals,
+    selectGoal,
+    completeStage,
+    toggleTopic,
+    getRoadmap,
+
+    // Sessions & Activity
+    sessions,
+    activity,
+    addStudySession,
+
+    // Practice
+    practice,
+    attempts,
+    addPracticeQuestion,
+    togglePracticeQuestion,
+    markPracticeSolved,
+    removePracticeQuestion,
+    recordPracticeAttempt,
+    reviewSolution,
+
+    // Gamification
+    gamification,
+    awardPracticeXp,
+
+    // Weak Areas
+    weakAreas,
+
+    // Theme
+    theme,
+    toggleTheme,
+    heroTheme,
+    setHeroTheme,
+    fxEnabled,
+    toggleFx,
+    viewMode,
+    setViewMode,
+    effectiveViewMode,
+    isSmartphoneMode,
+
+    // Backend
+    backendStatus,
+
+    // Reset
+    resetDemo,
+
+    // Loading
+    isLoading,
+    error,
+  }), [
+    auth, user, isAuthenticated, login, register, demoLogin, logout, refreshSession,
+    profile, updateProfile, progress, goals, selectGoal, completeStage, toggleTopic, getRoadmap,
+    sessions, activity, addStudySession,
+    practice, attempts, addPracticeQuestion, togglePracticeQuestion, markPracticeSolved, removePracticeQuestion, recordPracticeAttempt, reviewSolution,
+    gamification, awardPracticeXp, weakAreas,
+    theme, toggleTheme, heroTheme, setHeroTheme, fxEnabled, toggleFx, viewMode, setViewMode, effectiveViewMode, isSmartphoneMode,
+    backendStatus, resetDemo, isLoading, error,
+  ])
+
   return (
-    <AppContext.Provider value={{
-      // Auth
-      auth,
-      user,
-      isAuthenticated,
-      login,
-      register,
-      demoLogin,
-      logout,
-      refreshSession,
-
-      // Profile
-      profile,
-      updateProfile,
-
-      // Progress & Roadmap
-      progress,
-      goals,
-      selectGoal,
-      completeStage,
-      toggleTopic,
-      getRoadmap,
-
-      // Sessions & Activity
-      sessions,
-      activity,
-      addStudySession,
-
-      // Practice
-      practice,
-      attempts,
-      addPracticeQuestion,
-      togglePracticeQuestion,
-      markPracticeSolved,
-      removePracticeQuestion,
-      recordPracticeAttempt,
-      reviewSolution,
-
-      // Gamification
-      gamification,
-      awardPracticeXp,
-
-      // Weak Areas
-      weakAreas,
-
-      // Theme
-      theme,
-      toggleTheme,
-      heroTheme,
-      setHeroTheme,
-      fxEnabled,
-      toggleFx,
-      viewMode,
-      setViewMode,
-      effectiveViewMode,
-      isSmartphoneMode,
-
-      // Backend
-      backendStatus,
-
-      // Reset
-      resetDemo,
-
-      // Loading
-      isLoading,
-      error,
-    }}>
+    <AppContext.Provider value={contextValue}>
       {children}
     </AppContext.Provider>
   )

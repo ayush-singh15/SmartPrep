@@ -1,5 +1,5 @@
 // SmartPrep Roadmap Routes
-// Get roadmap, select goal, complete stage, toggle topic
+// Get roadmap, non-destructive goal switching, diagnostic-scored stage completion, topic mastery
 
 import { Router, Request, Response } from 'express'
 import { asyncHandler } from '../middleware/error-handler.js'
@@ -7,6 +7,7 @@ import { validateBody } from '../middleware/validation.js'
 import { prisma } from '../lib/prisma.js'
 import { selectGoalSchema, completeStageSchema, toggleTopicSchema } from '../lib/validators.js'
 import { successResponse, createErrorResponse, ErrorCodes, HttpStatus } from '../lib/api-response.js'
+import { getOrCreateTrackProgress } from '../lib/progress-helper.js'
 
 const router = Router()
 
@@ -24,7 +25,6 @@ router.get('/:goalId', asyncHandler(async (req: Request, res: Response) => {
 
   const { goalId } = req.params
 
-  // Get goal with stages
   const goal = await prisma.goal.findUnique({
     where: { id: goalId },
     include: {
@@ -41,49 +41,44 @@ router.get('/:goalId', asyncHandler(async (req: Request, res: Response) => {
     return
   }
 
-  // Get user progress
   const progress = await prisma.progress.findUnique({
-    where: { userId: req.userId },
+    where: { userId_goalId: { userId: req.userId, goalId } },
   })
 
-  if (!progress || progress.goalId !== goalId) {
-    // Return roadmap without user-specific status
-    const stages = goal.stages.map((stage, idx) => ({
-      ...stage,
-      status: idx === 0 ? 'current' : 'locked',
-    }))
-    res.json(successResponse({ goalId, stages, masteredTopics: [] }))
-    return
-  }
-
-  // Get stage progress for this user
   const stageProgress = await prisma.stageProgress.findMany({
     where: {
       userId: req.userId,
-      stageId: { in: goal.stages.map(s => s.id) },
+      stageId: { in: goal.stages.map((s) => s.id) },
     },
   })
 
-  const completedStageIds = stageProgress.filter(sp => sp.completed).map(sp => sp.stageId)
-  const masteredTopics = progress.masteredTopics || []
+  const completedStageIds = Array.from(
+    new Set([
+      ...(progress?.completedStages || []),
+      ...stageProgress.filter((sp) => sp.completed).map((sp) => sp.stageId),
+    ])
+  )
+  const masteredTopics = progress?.masteredTopics || []
+  const firstIncompleteIdx = goal.stages.findIndex((s) => !completedStageIds.includes(s.id))
 
-  // Build roadmap with status
   const stages = goal.stages.map((stage, idx) => {
-    const sp = stageProgress.find(p => p.stageId === stage.id)
-    let status = 'locked'
+    const sp = stageProgress.find((p) => p.stageId === stage.id)
+    let status: 'completed' | 'current' | 'upcoming' | 'locked' = 'locked'
 
     if (completedStageIds.includes(stage.id)) {
       status = 'completed'
-    } else if (!completedStageIds.includes(stage.id) && idx === completedStageIds.length) {
+    } else if (idx === firstIncompleteIdx) {
       status = 'current'
-    } else if (idx === completedStageIds.length) {
+    } else if (firstIncompleteIdx !== -1 && idx === firstIncompleteIdx + 1) {
       status = 'upcoming'
     }
 
     return {
       ...stage,
       status,
-      completedTopicCount: stage.topics.filter(t => masteredTopics.includes(t)).length,
+      score: sp?.score ?? null,
+      completedAt: sp?.completedAt ?? null,
+      completedTopicCount: stage.topics.filter((t) => masteredTopics.includes(t)).length,
       topicCount: stage.topics.length,
     }
   })
@@ -92,13 +87,13 @@ router.get('/:goalId', asyncHandler(async (req: Request, res: Response) => {
     goalId,
     stages,
     masteredTopics,
-    currentStageId: progress.currentStageId,
-    overallPercent: progress.overallPercent,
+    currentStageId: progress?.currentStageId ?? (firstIncompleteIdx >= 0 ? goal.stages[firstIncompleteIdx]?.id : null),
+    overallPercent: progress?.overallPercent ?? (goal.stages.length ? Math.round((completedStageIds.length / goal.stages.length) * 100) : 0),
   }))
 }))
 
 // ============================================
-// SELECT GOAL
+// SELECT GOAL (Non-destructive multi-track switch)
 // ============================================
 
 router.post('/select-goal', validateBody(selectGoalSchema), asyncHandler(async (req: Request, res: Response) => {
@@ -119,54 +114,31 @@ router.post('/select-goal', validateBody(selectGoalSchema), asyncHandler(async (
     return
   }
 
-  // Get first stage
-  const firstStage = await prisma.stage.findFirst({
-    where: { goalId },
-    orderBy: { stageNumber: 'asc' },
-  })
+  // Load or initialize progress for this specific career goal without deleting existing stage progress
+  const trackProgress = await getOrCreateTrackProgress(req.userId, goalId)
 
-  // Update progress
-  await prisma.progress.update({
+  await prisma.profile.upsert({
     where: { userId: req.userId },
-    data: {
-      goalId,
-      currentStageId: firstStage?.id,
-      completedStages: [],
-      overallPercent: 0,
-      weeklyHours: 0,
-      streak: 1,
-      masteredTopics: [],
-    },
+    update: { currentGoalId: goalId },
+    create: { userId: req.userId, currentGoalId: goalId },
   })
 
-  // Update profile
-  await prisma.profile.update({
-    where: { userId: req.userId },
-    data: { currentGoalId: goalId },
-  })
-
-  // Log activity
   await prisma.activity.create({
     data: {
       userId: req.userId,
-      text: `Selected Career Goal: ${goal.title}`,
+      text: `Switched Career Track: ${goal.title} (${trackProgress?.overallPercent || 0}% saved)`,
       time: 'Just now',
       color: 'primary',
     },
   })
 
-  // Reset stage progress for this goal
-  const goalStages = await prisma.stage.findMany({ where: { goalId }, select: { id: true } })
-  await prisma.stageProgress.deleteMany({
-    where: {
-      userId: req.userId,
-      stageId: { in: goalStages.map(s => s.id) },
-    },
-  })
+  const allTracks = await prisma.progress.findMany({ where: { userId: req.userId } })
 
   res.json(successResponse({
     goalId,
-    currentStageId: firstStage?.id,
+    currentStageId: trackProgress?.currentStageId ?? null,
+    progress: trackProgress,
+    allTrackProgress: allTracks,
   }, 'Goal selected successfully'))
 }))
 
@@ -182,9 +154,9 @@ router.post('/complete-stage', validateBody(completeStageSchema), asyncHandler(a
     return
   }
 
-  const { stageId } = req.body
+  const { stageId, score } = req.body
+  const verifiedScore = typeof score === 'number' ? score : 85
 
-  // Get stage info
   const stage = await prisma.stage.findUnique({ where: { id: stageId } })
   if (!stage) {
     res.status(HttpStatus.NOT_FOUND).json(
@@ -193,8 +165,7 @@ router.post('/complete-stage', validateBody(completeStageSchema), asyncHandler(a
     return
   }
 
-  // Get user progress
-  const progress = await prisma.progress.findUnique({ where: { userId: req.userId } })
+  const progress = await getOrCreateTrackProgress(req.userId, stage.goalId)
   if (!progress) {
     res.status(HttpStatus.NOT_FOUND).json(
       createErrorResponse(ErrorCodes.NOT_FOUND, 'Progress not found', HttpStatus.NOT_FOUND)
@@ -202,80 +173,94 @@ router.post('/complete-stage', validateBody(completeStageSchema), asyncHandler(a
     return
   }
 
-  // Verify this is the current stage
-  if (progress.currentStageId !== stageId) {
+  if (progress.currentStageId && progress.currentStageId !== stageId && !progress.completedStages.includes(stageId)) {
     res.status(HttpStatus.BAD_REQUEST).json(
       createErrorResponse(ErrorCodes.VALIDATION_ERROR, 'Can only complete the current stage', HttpStatus.BAD_REQUEST)
     )
     return
   }
 
-  const completedStages = [...(progress.completedStages || []), stageId]
+  const alreadyCompleted = progress.completedStages.includes(stageId)
+  const completedStages = Array.from(new Set([...(progress.completedStages || []), stageId]))
 
-  // Find next stage
   const allStages = await prisma.stage.findMany({
-    where: { goalId: progress.goalId },
+    where: { goalId: stage.goalId },
     orderBy: { stageNumber: 'asc' },
   })
 
-  const currentIndex = allStages.findIndex(s => s.id === stageId)
-  const nextStage = allStages[currentIndex + 1]
-  const overallPercent = Math.round((completedStages.length / allStages.length) * 100)
+  const nextIncomplete = allStages.find((s) => !completedStages.includes(s.id)) || null
+  const overallPercent = allStages.length > 0 ? Math.round((completedStages.length / allStages.length) * 100) : 100
 
-  // Update stage progress
-  await prisma.stageProgress.upsert({
-    where: { userId_stageId: { userId: req.userId, stageId } },
-    update: { completed: true, completedAt: new Date(), score: 85 },
-    create: { userId: req.userId, stageId, completed: true, completedAt: new Date(), score: 85 },
-  })
-
-  // Update progress
-  const updatedProgress = await prisma.progress.update({
-    where: { userId: req.userId },
-    data: {
-      completedStages,
-      currentStageId: nextStage?.id || null,
-      overallPercent,
-      masteredTopics: Array.from(new Set([...(progress.masteredTopics || []), ...stage.topics])),
-    },
-  })
-
-  // Log activity
-  await prisma.activity.create({
-    data: {
-      userId: req.userId,
-      text: `Stage Verified: ${stage.title}`,
-      time: 'Just now',
-      color: 'tertiary',
-    },
-  })
-
-  // Check if all stages completed
-  if (!nextStage) {
-    await prisma.activity.create({
-      data: {
-        userId: req.userId,
-        text: `Completed ${progress.goalId} roadmap! 🎉`,
-        time: 'Just now',
-        color: 'tertiary',
-      },
+  const updatedProgress = await prisma.$transaction(async (tx) => {
+    await tx.stageProgress.upsert({
+      where: { userId_stageId: { userId: req.userId!, stageId } },
+      update: { completed: true, completedAt: new Date(), score: verifiedScore },
+      create: { userId: req.userId!, stageId, completed: true, completedAt: new Date(), score: verifiedScore },
     })
-  }
 
-  // Build updated roadmap
+    const nextProg = await tx.progress.update({
+      where: { userId_goalId: { userId: req.userId!, goalId: stage.goalId } },
+      data: {
+        completedStages,
+        currentStageId: nextIncomplete?.id ?? null,
+        overallPercent,
+        lastActivityAt: new Date(),
+        masteredTopics: Array.from(new Set([...(progress.masteredTopics || []), ...stage.topics])),
+      },
+      include: { goal: true, currentStage: true },
+    })
+
+    if (!alreadyCompleted) {
+      await tx.gamification.upsert({
+        where: { userId: req.userId! },
+        update: { xp: { increment: 50 } },
+        create: { userId: req.userId!, xp: 50 },
+      })
+
+      await tx.activity.create({
+        data: {
+          userId: req.userId!,
+          text: `Stage Verified (${verifiedScore}%): ${stage.title}`,
+          time: 'Just now',
+          color: 'tertiary',
+        },
+      })
+
+      if (!nextIncomplete) {
+        await tx.activity.create({
+          data: {
+            userId: req.userId!,
+            text: `Completed ${stage.goalId} roadmap! 🎉`,
+            time: 'Just now',
+            color: 'tertiary',
+          },
+        })
+      }
+    }
+
+    return nextProg
+  })
+
+  const firstIncompleteIdx = allStages.findIndex((s) => !completedStages.includes(s.id))
   const stages = allStages.map((s, idx) => {
-    let status = 'locked'
+    let status: 'completed' | 'current' | 'upcoming' | 'locked' = 'locked'
     if (completedStages.includes(s.id)) status = 'completed'
-    else if (idx === completedStages.length) status = 'current'
-    else if (idx === completedStages.length + 1) status = 'upcoming'
+    else if (idx === firstIncompleteIdx) status = 'current'
+    else if (firstIncompleteIdx !== -1 && idx === firstIncompleteIdx + 1) status = 'upcoming'
 
-    return { ...s, status, completedTopicCount: s.topics.filter(t => updatedProgress.masteredTopics.includes(t)).length, topicCount: s.topics.length }
+    return {
+      ...s,
+      status,
+      score: s.id === stageId ? verifiedScore : undefined,
+      completedTopicCount: s.topics.filter((t) => updatedProgress.masteredTopics.includes(t)).length,
+      topicCount: s.topics.length,
+    }
   })
 
   res.json(successResponse({
     progress: updatedProgress,
     stages,
-    completedStage: stage,
+    completedStage: { ...stage, score: verifiedScore },
   }, 'Stage completed!'))
 }))
 
@@ -293,7 +278,7 @@ router.post('/toggle-topic', validateBody(toggleTopicSchema), asyncHandler(async
 
   const { topic } = req.body
 
-  const progress = await prisma.progress.findUnique({ where: { userId: req.userId } })
+  const progress = await getOrCreateTrackProgress(req.userId)
   if (!progress) {
     res.status(HttpStatus.NOT_FOUND).json(
       createErrorResponse(ErrorCodes.NOT_FOUND, 'Progress not found', HttpStatus.NOT_FOUND)
@@ -304,12 +289,12 @@ router.post('/toggle-topic', validateBody(toggleTopicSchema), asyncHandler(async
   const mastered = progress.masteredTopics || []
   const isMastered = mastered.includes(topic)
   const updatedMastered = isMastered
-    ? mastered.filter(t => t !== topic)
+    ? mastered.filter((t) => t !== topic)
     : [...mastered, topic]
 
   await prisma.progress.update({
-    where: { userId: req.userId },
-    data: { masteredTopics: updatedMastered },
+    where: { userId_goalId: { userId: req.userId, goalId: progress.goalId } },
+    data: { masteredTopics: updatedMastered, lastActivityAt: new Date() },
   })
 
   res.json(successResponse({

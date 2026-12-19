@@ -364,8 +364,11 @@ export default function AvengerFXLayer() {
     const ctx = canvas.getContext('2d')
     if (!ctx) return
 
+    const hasFinePointer = window.matchMedia('(pointer: fine)').matches
+
     const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2)
+      const maxDpr = hasFinePointer ? 1.75 : 1.25
+      const dpr = Math.min(window.devicePixelRatio || 1, maxDpr)
       canvas.width = Math.floor(window.innerWidth * dpr)
       canvas.height = Math.floor(window.innerHeight * dpr)
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
@@ -893,19 +896,22 @@ export default function AvengerFXLayer() {
       }
     }
 
-    const hasFinePointer = window.matchMedia('(pointer: fine)').matches
-
+    let reticleRaf: number | null = null
     const onPointerMove = (e: PointerEvent) => {
-      if (!hasFinePointer || e.pointerType !== 'mouse') {
-        pointerRef.current.active = false
-        if (reticleRef.current) reticleRef.current.style.opacity = '0'
-        return
-      }
+      if (!hasFinePointer || e.pointerType !== 'mouse') return
       pointerRef.current = { x: e.clientX, y: e.clientY, active: true }
-      if (reticleRef.current) {
-        const offset = themeRef.current === 'spiderman' || themeRef.current === 'ironman' || themeRef.current === 'hawkeye' ? 0 : 18
-        reticleRef.current.style.opacity = '0.92'
-        reticleRef.current.style.transform = `translate3d(${e.clientX + offset}px, ${e.clientY + offset}px, 0)`
+      if (reticleRaf === null) {
+        reticleRaf = requestAnimationFrame(() => {
+          reticleRaf = null
+          if (reticleRef.current && pointerRef.current.active) {
+            const offset =
+              themeRef.current === 'spiderman' || themeRef.current === 'ironman' || themeRef.current === 'hawkeye'
+                ? 0
+                : 18
+            reticleRef.current.style.opacity = '0.92'
+            reticleRef.current.style.transform = `translate3d(${pointerRef.current.x + offset}px, ${pointerRef.current.y + offset}px, 0)`
+          }
+        })
       }
     }
 
@@ -921,17 +927,22 @@ export default function AvengerFXLayer() {
 
     window.addEventListener('pointerdown', onPointerDown, { passive: true })
     window.addEventListener('pointerup', onPointerUp, { passive: true })
-    window.addEventListener('pointermove', onPointerMove, { passive: true })
+    if (hasFinePointer) {
+      window.addEventListener('pointermove', onPointerMove, { passive: true })
+      document.addEventListener('mouseleave', onPointerLeave)
+    }
     window.addEventListener('sp:hero-burst', onCustomBurst)
-    document.addEventListener('mouseleave', onPointerLeave)
 
     return () => {
       window.removeEventListener('resize', resize)
       window.removeEventListener('pointerdown', onPointerDown)
       window.removeEventListener('pointerup', onPointerUp)
-      window.removeEventListener('pointermove', onPointerMove)
+      if (hasFinePointer) {
+        window.removeEventListener('pointermove', onPointerMove)
+        document.removeEventListener('mouseleave', onPointerLeave)
+      }
       window.removeEventListener('sp:hero-burst', onCustomBurst)
-      document.removeEventListener('mouseleave', onPointerLeave)
+      if (reticleRaf !== null) cancelAnimationFrame(reticleRaf)
       if (rafRef.current) {
         cancelAnimationFrame(rafRef.current)
         rafRef.current = null

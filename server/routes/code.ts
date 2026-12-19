@@ -19,10 +19,11 @@ const MAX_HISTORY_OFFSET = 100_000
 // ============================================
 
 const LANGUAGE_PATTERNS: Record<string, RegExp> = {
-  JavaScript: /(function|const\s+\w+|let\s+\w+|return|=>)/,
-  Python: /(def\s+\w+|return|for\s+\w+|while\s+)/,
+  JavaScript: /(function|const\s+\w+|let\s+\w+|return|=>|console\.log)/,
+  Python: /(def\s+\w+|return|for\s+\w+|while\s+|print\s*\()/,
   Java: /(class\s+\w+|public\s+|static\s+|return)/,
-  'C++': /(#include\s*<|int\s+main|std::|return)/,
+  'C++': /(#include\s*<|int\s+main|class\s+\w+|std::|return)/,
+  C: /(#include\s*<|int\s+main|printf\s*\(|return)/,
 }
 
 const LANGUAGE_IDS: Record<string, number> = {
@@ -30,6 +31,7 @@ const LANGUAGE_IDS: Record<string, number> = {
   Python: 71,
   Java: 62,
   'C++': 54,
+  C: 50,
 }
 
 const MAX_EXECUTIONS_PER_WINDOW = 20
@@ -197,6 +199,7 @@ router.get('/languages', asyncHandler(async (_req: Request, res: Response) => {
       { id: 'Python', name: 'Python', version: 'Python 3.11', extensions: ['.py'] },
       { id: 'Java', name: 'Java', version: 'OpenJDK 17', extensions: ['.java'] },
       { id: 'C++', name: 'C++', version: 'GCC 12', extensions: ['.cpp', '.cc', '.cxx'] },
+      { id: 'C', name: 'C', version: 'GCC 12 (C17)', extensions: ['.c'] },
     ],
   }))
 }))

@@ -24,7 +24,17 @@ async function main() {
       return
     }
   } else {
+    const dbUrl = process.env.DATABASE_URL || ''
+    const isRemoteCloudDb = /\.neon\.tech|\.supabase\.co|\.railway\.app/i.test(dbUrl)
+    if (isRemoteCloudDb && process.env.ALLOW_SEED_WIPE !== 'true') {
+      const existingGoals = await prisma.goal.count()
+      if (existingGoals > 0) {
+        console.log('🛡️ Remote cloud database detected without ALLOW_SEED_WIPE=true — skipping destructive wipe.')
+        return
+      }
+    }
     console.log('🧹 Cleaning existing data...')
+    await prisma.mentorInteraction.deleteMany()
     await prisma.auditLog.deleteMany()
     await prisma.codeExecution.deleteMany()
     await prisma.diagnosticAttempt.deleteMany()
@@ -561,7 +571,7 @@ async function main() {
     })
 
     await prisma.progress.upsert({
-      where: { userId: user.id },
+      where: { userId_goalId: { userId: user.id, goalId: progress.goalId } },
       update: progress,
       create: { userId: user.id, ...progress },
     })

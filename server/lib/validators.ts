@@ -11,6 +11,13 @@ export const emailSchema = z.string().email('Invalid email address').toLowerCase
 export const usernameSchema = z.string().min(3, 'Username must be at least 3 characters').max(30, 'Username must be at most 30 characters').regex(/^[a-zA-Z0-9_.-]+$/, 'Username can only contain letters, numbers, underscore, dot, and dash').toLowerCase().trim()
 export const passwordSchema = z.string().min(6, 'Password must be at least 6 characters').max(128, 'Password too long')
 export const nameSchema = z.string().min(2, 'Name must be at least 2 characters').max(100, 'Name too long').trim()
+export const safeHttpUrlSchema = z
+  .string()
+  .trim()
+  .url('Invalid URL')
+  .refine((value) => /^https?:\/\//i.test(value), 'URL must use http:// or https://')
+
+export const SUPPORTED_CODE_LANGUAGES = ['JavaScript', 'Python', 'Java', 'C++', 'C'] as const
 
 // ============================================
 // AUTH SCHEMAS
@@ -76,9 +83,9 @@ export const updateProfileSchema = z.object({
   dailyStudyHours: z.number().int().min(1).max(12).optional(),
   currentGoalId: z.string().optional(),
   bio: z.string().max(500).optional(),
-  githubUrl: z.string().url().optional().or(z.literal('')),
-  linkedinUrl: z.string().url().optional().or(z.literal('')),
-  leetcodeUrl: z.string().url().optional().or(z.literal('')),
+  githubUrl: safeHttpUrlSchema.optional().or(z.literal('')),
+  linkedinUrl: safeHttpUrlSchema.optional().or(z.literal('')),
+  leetcodeUrl: safeHttpUrlSchema.optional().or(z.literal('')),
 })
 
 // ============================================
@@ -91,6 +98,7 @@ export const selectGoalSchema = z.object({
 
 export const completeStageSchema = z.object({
   stageId: z.string().min(1, 'Stage ID is required'),
+  score: z.number().int().min(0).max(100).optional(),
 })
 
 export const toggleTopicSchema = z.object({
@@ -108,6 +116,7 @@ export const getRoadmapSchema = z.object({
 export const logSessionSchema = z.object({
   durationMinutes: z.number().int().min(1, 'Duration must be at least 1 minute').max(480, 'Duration cannot exceed 8 hours'),
   stageId: z.string().optional(),
+  note: z.string().trim().max(240, 'Session note too long').optional(),
 })
 
 export const getProgressSchema = z.object({
@@ -120,7 +129,7 @@ export const getProgressSchema = z.object({
 
 export const addPracticeQuestionSchema = z.object({
   title: z.string().min(1, 'Question title is required').max(200, 'Title too long').trim(),
-  url: z.string().url().optional().or(z.literal('')),
+  url: safeHttpUrlSchema.optional().or(z.literal('')),
   topic: z.string().max(100).optional(),
   source: z.string().max(50).optional(),
 })
@@ -128,7 +137,7 @@ export const addPracticeQuestionSchema = z.object({
 export const updatePracticeQuestionSchema = z.object({
   id: z.string().min(1, 'Question ID is required'),
   title: z.string().min(1).max(200).optional(),
-  url: z.string().url().optional().or(z.literal('')),
+  url: safeHttpUrlSchema.optional().or(z.literal('')),
   topic: z.string().max(100).optional(),
   source: z.string().max(50).optional(),
   status: z.enum(['TODO', 'IN_PROGRESS', 'DONE', 'ARCHIVED']).optional(),
@@ -159,13 +168,13 @@ export const reviewSolutionSchema = z.object({
   questionId: z.string().min(1, 'Question ID is required'),
   title: z.string().min(1).max(200),
   topic: z.string().max(100).optional(),
-  solution: z.string().min(30, 'Solution must be at least 30 characters'),
-  language: z.enum(['JavaScript', 'Python', 'Java', 'C++']),
+  solution: z.string().min(30, 'Solution must be at least 30 characters').max(20000, 'Solution too large'),
+  language: z.enum(SUPPORTED_CODE_LANGUAGES),
   testCases: z.array(z.object({
     id: z.number(),
-    input: z.string(),
-    expected: z.string(),
-  })).optional(),
+    input: z.string().max(2000),
+    expected: z.string().max(2000),
+  })).max(10, 'Maximum 10 test cases').optional(),
 })
 
 // ============================================
@@ -181,13 +190,13 @@ export const queryAISchema = z.object({
 // ============================================
 
 export const runCodeSchema = z.object({
-  language: z.enum(['JavaScript', 'Python', 'Java', 'C++']),
+  language: z.enum(SUPPORTED_CODE_LANGUAGES),
   code: z.string().min(10, 'Code is too short').max(20000, 'Code too large'),
   testCases: z.array(z.object({
     id: z.number(),
-    input: z.string().max(1000),
-    expected: z.string().max(1000),
-  })).max(5, 'Maximum 5 test cases'),
+    input: z.string().max(2000),
+    expected: z.string().max(2000),
+  })).max(10, 'Maximum 10 test cases'),
 })
 
 // ============================================

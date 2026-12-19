@@ -7,6 +7,7 @@ import { validateBody } from '../middleware/validation.js'
 import { prisma } from '../lib/prisma.js'
 import { updateProfileSchema } from '../lib/validators.js'
 import { successResponse, createErrorResponse, ErrorCodes, HttpStatus } from '../lib/api-response.js'
+import { formatUserWithActiveProgress, getOrCreateTrackProgress } from '../lib/progress-helper.js'
 
 const router = Router()
 
@@ -26,11 +27,12 @@ router.get('/', asyncHandler(async (req: Request, res: Response) => {
     where: { id: req.userId },
     include: {
       profile: true,
-      progress: {
+      progresses: {
         include: {
           goal: true,
           currentStage: true,
         },
+        orderBy: { updatedAt: 'desc' },
       },
       gamification: true,
       _count: {
@@ -50,8 +52,7 @@ router.get('/', asyncHandler(async (req: Request, res: Response) => {
     return
   }
 
-  const { passwordHash: _, ...userData } = user
-  res.json(successResponse({ user: userData }))
+  res.json(successResponse({ user: formatUserWithActiveProgress(user) }))
 }))
 
 // ============================================
@@ -88,7 +89,7 @@ router.put('/', validateBody(updateProfileSchema), asyncHandler(async (req: Requ
     },
   })
 
-  // If goal changed, update progress
+  // If goal changed, switch active track non-destructively (preserving prior progress)
   if (currentGoalId && currentGoalId !== existingProfile?.currentGoalId) {
     const goal = await prisma.goal.findUnique({ where: { id: currentGoalId } })
     if (!goal) {
@@ -98,32 +99,13 @@ router.put('/', validateBody(updateProfileSchema), asyncHandler(async (req: Requ
       return
     }
 
-    // Get first stage of new goal
-    const firstStage = await prisma.stage.findFirst({
-      where: { goalId: currentGoalId },
-      orderBy: { stageNumber: 'asc' },
-    })
+    await getOrCreateTrackProgress(req.userId, currentGoalId)
 
-    await prisma.progress.update({
-      where: { userId: req.userId },
-      data: {
-        goalId: currentGoalId,
-        currentStageId: firstStage?.id,
-        completedStages: [],
-        overallPercent: 0,
-        weeklyHours: 0,
-        streak: 0,
-        masteredTopics: [],
-      },
-    })
-
-    // Update profile goal
     await prisma.profile.update({
       where: { userId: req.userId },
       data: { currentGoalId },
     })
 
-    // Log activity
     await prisma.activity.create({
       data: {
         userId: req.userId,

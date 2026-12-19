@@ -51,21 +51,24 @@ router.post('/reset', requireRole('ADMIN'), validateBody(resetSchema), asyncHand
     return
   }
 
-  // Delete all user data (keep goals, stages, questions)
-  await prisma.auditLog.deleteMany()
-  await prisma.codeExecution.deleteMany()
-  await prisma.diagnosticAttempt.deleteMany()
-  await prisma.weakArea.deleteMany()
-  await prisma.gamification.deleteMany()
-  await prisma.practiceAttempt.deleteMany()
-  await prisma.practiceItem.deleteMany()
-  await prisma.activity.deleteMany()
-  await prisma.studySession.deleteMany()
-  await prisma.stageProgress.deleteMany()
-  await prisma.progress.deleteMany()
-  await prisma.profile.deleteMany()
-  await prisma.refreshToken.deleteMany()
-  await prisma.user.deleteMany()
+  // Delete all user data atomically (keep goals, stages, questions)
+  await prisma.$transaction([
+    prisma.mentorInteraction.deleteMany(),
+    prisma.auditLog.deleteMany(),
+    prisma.codeExecution.deleteMany(),
+    prisma.diagnosticAttempt.deleteMany(),
+    prisma.weakArea.deleteMany(),
+    prisma.gamification.deleteMany(),
+    prisma.practiceAttempt.deleteMany(),
+    prisma.practiceItem.deleteMany(),
+    prisma.activity.deleteMany(),
+    prisma.studySession.deleteMany(),
+    prisma.stageProgress.deleteMany(),
+    prisma.progress.deleteMany(),
+    prisma.profile.deleteMany(),
+    prisma.refreshToken.deleteMany(),
+    prisma.user.deleteMany(),
+  ])
 
   res.json(successResponse({
     message: 'Database reset to initial state successfully',
@@ -101,16 +104,18 @@ router.get('/stats', requireRole('ADMIN'), asyncHandler(async (req: Request, res
     prisma.codeExecution.count(),
   ])
 
-  // Get goal distribution
-  const goals = await prisma.goal.findMany({
-    select: { id: true, title: true },
-  })
+  // Get goal distribution in 2 queries instead of N+1
+  const [goals, groupedProgress] = await Promise.all([
+    prisma.goal.findMany({ select: { id: true, title: true } }),
+    prisma.progress.groupBy({ by: ['goalId'], _count: { _all: true } }),
+  ])
 
-  const goalStats = await Promise.all(goals.map(async g => ({
+  const countMap = new Map(groupedProgress.map((row) => [row.goalId, row._count._all]))
+  const goalStats = goals.map((g) => ({
     goalId: g.id,
     title: g.title,
-    count: await prisma.progress.count({ where: { goalId: g.id } }),
-  })))
+    count: countMap.get(g.id) || 0,
+  }))
 
   res.json(successResponse({
     users: { total: userCount, activeToday: activeUsersToday },

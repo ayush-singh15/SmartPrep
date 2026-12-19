@@ -30,7 +30,7 @@ model User {
 
   // Relations
   profile            Profile?
-  progress           Progress?
+  progresses         Progress[]
   sessions           StudySession[]
   activities         Activity[]
   practiceItems      PracticeItem[]
@@ -191,7 +191,7 @@ model StageProgress {
 
 model Progress {
   id              String   @id @default(cuid())
-  userId          String   @unique
+  userId          String
   user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   goalId          String
   goal            Goal     @relation(fields: [goalId], references: [id], onDelete: Cascade)
@@ -208,6 +208,7 @@ model Progress {
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
+  @@unique([userId, goalId])
   @@index([userId])
   @@index([goalId])
 }

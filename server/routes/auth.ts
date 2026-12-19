@@ -3,8 +3,10 @@
 
 import { Router, Request, Response } from 'express'
 import { asyncHandler } from '../middleware/error-handler.js'
+import { authMiddleware } from '../middleware/auth.js'
 import { validateBody } from '../middleware/validation.js'
 import { prisma } from '../lib/prisma.js'
+import { formatUserWithActiveProgress, getOrCreateTrackProgress } from '../lib/progress-helper.js'
 import { hashPassword, verifyPassword, createAccessToken, createRefreshToken, verifyAccessToken, verifyRefreshToken, createTokenPayload, setAuthCookies, clearAuthCookies } from '../lib/auth.js'
 import { loginSchema, registerSchema, refreshTokenSchema, forgotPasswordSchema, resetPasswordSchema, changePasswordSchema } from '../lib/validators.js'
 import { successResponse, errorResponse, createErrorResponse, ErrorCodes, HttpStatus } from '../lib/api-response.js'
@@ -29,7 +31,10 @@ router.post('/login', validateBody(loginSchema), asyncHandler(async (req: Reques
     },
     include: {
       profile: true,
-      progress: true,
+      progresses: {
+        include: { goal: true, currentStage: true },
+        orderBy: { updatedAt: 'desc' },
+      },
       gamification: true,
     },
   })
@@ -74,8 +79,13 @@ router.post('/login', validateBody(loginSchema), asyncHandler(async (req: Reques
   // Set cookies
   setAuthCookies(res, accessToken, refreshToken)
 
-  // Return user data (without password)
-  const { passwordHash: _, ...userData } = user
+  if (!user.progresses || user.progresses.length === 0) {
+    const seededProgress = await getOrCreateTrackProgress(user.id, user.profile?.currentGoalId)
+    if (seededProgress) user.progresses = [seededProgress as any]
+  }
+
+  // Return user data (without password) with backward-compatible active progress
+  const userData = formatUserWithActiveProgress(user)
 
   res.json(successResponse({
     user: userData,
@@ -125,75 +135,78 @@ router.post('/register', validateBody(registerSchema), asyncHandler(async (req: 
 
   // Hash password
   const passwordHash = await hashPassword(password)
-
-  // Create user with profile, progress, gamification
-  const user = await prisma.user.create({
-    data: {
-      name: name.trim(),
-      username: username.toLowerCase(),
-      email: email.toLowerCase(),
-      passwordHash,
-      role: 'STUDENT',
-      emailVerified: false, // In production, send verification email
-      profile: {
-        create: {
-          degree: 'Student',
-          branch: 'Computer Science',
-          year: 'Active Learner',
-          semester: 'Current',
-          dailyStudyHours: dailyStudyHours || 2,
-          currentGoalId: goalId || 'backend-developer',
-        },
-      },
-      progress: {
-        create: {
-          goalId: goalId || 'backend-developer',
-          currentStageId: (await prisma.stage.findFirst({
-            where: { goalId: goalId || 'backend-developer' },
-            orderBy: { stageNumber: 'asc' },
-          }))?.id || '',
-          weeklyTarget: 8,
-        },
-      },
-      gamification: {
-        create: {},
-      },
-    },
-    include: {
-      profile: true,
-      progress: true,
-      gamification: true,
-    },
+  const targetGoalId = goalId || 'backend-developer'
+  const firstStage = await prisma.stage.findFirst({
+    where: { goalId: targetGoalId },
+    orderBy: { stageNumber: 'asc' },
   })
 
-  // Create initial activity
-  await prisma.activity.create({
-    data: {
-      userId: user.id,
-      text: 'Account created — welcome to SmartPrep!',
-      time: 'Just now',
-      color: 'primary',
-    },
-  })
+  // Create user, initial activity, and refresh token atomically
+  const { user, accessToken, refreshToken } = await prisma.$transaction(async (tx) => {
+    const createdUser = await tx.user.create({
+      data: {
+        name: name.trim(),
+        username: username.toLowerCase(),
+        email: email.toLowerCase(),
+        passwordHash,
+        role: 'STUDENT',
+        emailVerified: false,
+        profile: {
+          create: {
+            degree: 'Student',
+            branch: 'Computer Science',
+            year: 'Active Learner',
+            semester: 'Current',
+            dailyStudyHours: dailyStudyHours || 2,
+            currentGoalId: targetGoalId,
+          },
+        },
+        progresses: {
+          create: {
+            goalId: targetGoalId,
+            currentStageId: firstStage?.id ?? null,
+            weeklyTarget: Math.max(4, (dailyStudyHours || 2) * 5),
+          },
+        },
+        gamification: {
+          create: {},
+        },
+      },
+      include: {
+        profile: true,
+        progresses: { include: { goal: true, currentStage: true } },
+        gamification: true,
+      },
+    })
 
-  // Create tokens
-  const payload = createTokenPayload(user)
-  const accessToken = await createAccessToken(payload)
-  const refreshToken = await createRefreshToken(payload)
+    await tx.activity.create({
+      data: {
+        userId: createdUser.id,
+        text: 'Account created — welcome to SmartPrep!',
+        time: 'Just now',
+        color: 'primary',
+      },
+    })
 
-  // Store refresh token
-  await prisma.refreshToken.create({
-    data: {
-      token: refreshToken,
-      userId: user.id,
-      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
-    },
+    const tokenPayload = createTokenPayload(createdUser)
+    const nextAccess = await createAccessToken(tokenPayload)
+    const nextRefresh = await createRefreshToken(tokenPayload)
+
+    await tx.refreshToken.create({
+      data: {
+        token: nextRefresh,
+        userId: createdUser.id,
+        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+      },
+    })
+
+    return { user: createdUser, accessToken: nextAccess, refreshToken: nextRefresh }
   })
 
   // Set cookies
   setAuthCookies(res, accessToken, refreshToken)
 
-  const { passwordHash: _, ...userData } = user
+  const userData = formatUserWithActiveProgress(user)
 
   res.status(HttpStatus.CREATED).json(successResponse({
     user: userData,
@@ -260,7 +273,11 @@ router.post('/refresh', validateBody(refreshTokenSchema), asyncHandler(async (re
   // Get fresh user data
   const user = await prisma.user.findUnique({
     where: { id: payload.userId },
-    include: { profile: true, progress: true, gamification: true },
+    include: {
+      profile: true,
+      progresses: { include: { goal: true, currentStage: true }, orderBy: { updatedAt: 'desc' } },
+      gamification: true,
+    },
   })
 
   if (!user) {
@@ -270,30 +287,43 @@ router.post('/refresh', validateBody(refreshTokenSchema), asyncHandler(async (re
     return
   }
 
-  // Create new tokens (rotate refresh token)
+  // Create new tokens and atomically rotate refresh token (prevents TOCTOU replay)
   const newPayload = createTokenPayload(user)
   const accessToken = await createAccessToken(newPayload)
   const newRefreshToken = await createRefreshToken(newPayload)
 
-  // Revoke old refresh token
-  await prisma.refreshToken.update({
-    where: { token: refreshToken },
-    data: { revoked: true },
+  const rotated = await prisma.$transaction(async (tx) => {
+    const revoked = await tx.refreshToken.updateMany({
+      where: {
+        token: refreshToken,
+        revoked: false,
+        expiresAt: { gt: new Date() },
+      },
+      data: { revoked: true },
+    })
+    if (revoked.count === 0) return false
+
+    await tx.refreshToken.create({
+      data: {
+        token: newRefreshToken,
+        userId: user.id,
+        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+      },
+    })
+    return true
   })
 
-  // Store new refresh token
-  await prisma.refreshToken.create({
-    data: {
-      token: newRefreshToken,
-      userId: user.id,
-      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
-    },
-  })
+  if (!rotated) {
+    res.status(HttpStatus.UNAUTHORIZED).json(
+      createErrorResponse(ErrorCodes.REFRESH_TOKEN_REVOKED, 'Refresh token already rotated or revoked', HttpStatus.UNAUTHORIZED)
+    )
+    return
+  }
 
   // Set new cookies
   setAuthCookies(res, accessToken, newRefreshToken)
 
-  const { passwordHash: _, ...userData } = user
+  const userData = formatUserWithActiveProgress(user)
 
   res.json(successResponse({
     user: userData,
@@ -327,7 +357,7 @@ router.get('/me', asyncHandler(async (req: Request, res: Response) => {
     where: { id: payload.userId },
     include: {
       profile: true,
-      progress: true,
+      progresses: { include: { goal: true, currentStage: true }, orderBy: { updatedAt: 'desc' } },
       gamification: true,
     },
   })
@@ -339,8 +369,7 @@ router.get('/me', asyncHandler(async (req: Request, res: Response) => {
     return
   }
 
-  const { passwordHash: _, ...userData } = user
-  res.json(successResponse({ user: userData }))
+  res.json(successResponse({ user: formatUserWithActiveProgress(user) }))
 }))
 
 // ============================================
@@ -397,7 +426,7 @@ router.post('/reset-password', validateBody(resetPasswordSchema), asyncHandler(a
 // CHANGE PASSWORD (authenticated)
 // ============================================
 
-router.post('/change-password', validateBody(changePasswordSchema), asyncHandler(async (req: Request, res: Response) => {
+router.post('/change-password', authMiddleware, validateBody(changePasswordSchema), asyncHandler(async (req: Request, res: Response) => {
   if (!req.userId) {
     res.status(HttpStatus.UNAUTHORIZED).json(
       createErrorResponse(ErrorCodes.UNAUTHORIZED, 'Authentication required', HttpStatus.UNAUTHORIZED)

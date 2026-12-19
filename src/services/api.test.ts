@@ -191,4 +191,43 @@ describe('ApiClient 401 single-flight refresh & retry', () => {
     expect(eventFired).toBe(true)
     window.removeEventListener('smartprep:session-expired', onExpired)
   })
+
+  it('omits credentials and Authorization header on public getGoals() for Edge CDN caching', async () => {
+    const store = new Map<string, string>([['smartprep_auth', JSON.stringify({ userId: 'u1', token: 'jwt-123' })]])
+    vi.mocked(localStorage.getItem).mockImplementation((k: string) => store.get(k) ?? null)
+
+    let capturedInit: RequestInit | undefined
+    globalThis.fetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      capturedInit = init
+      return new Response(JSON.stringify({ success: true, data: { goals: [] } }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    }) as any
+
+    const res = await api.getGoals()
+    expect(res.success).toBe(true)
+    expect(capturedInit?.credentials).toBe('omit')
+    expect(new Headers(capturedInit?.headers).get('Authorization')).toBeNull()
+  })
+
+  it('coalesces 1,000 concurrent cold misses into a single loader execution in runtime-cache', async () => {
+    const { getOrLoadCached, invalidateCachePrefix } = await import('../../server/lib/runtime-cache')
+    invalidateCachePrefix('stampede:')
+    let dbQueries = 0
+
+    const results = await Promise.all(
+      Array.from({ length: 1000 }, () =>
+        getOrLoadCached('stampede:goals', 60_000, async () => {
+          dbQueries++
+          await new Promise((r) => setTimeout(r, 15))
+          return [{ id: 'backend-developer' }]
+        })
+      )
+    )
+
+    expect(dbQueries).toBe(1)
+    expect(results).toHaveLength(1000)
+    expect(results[999][0].id).toBe('backend-developer')
+  })
 })

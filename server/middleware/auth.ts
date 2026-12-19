@@ -240,12 +240,13 @@ export function userRateLimit(maxRequests: number, windowMs: number) {
   }
 }
 
-// Cleanup old entries periodically
-setInterval(() => {
+// Cleanup old entries periodically without keeping test/serverless event loops alive
+const cleanupTimer = setInterval(() => {
   const now = Date.now()
   for (const [key, record] of userRateLimits.entries()) {
     if (record.resetAt < now) {
       userRateLimits.delete(key)
     }
   }
-}, 60 * 1000) // Every minute
+}, 60 * 1000)
+cleanupTimer.unref?.()
