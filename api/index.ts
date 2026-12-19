@@ -11,11 +11,13 @@ import cookieParser from 'cookie-parser'
 import { errorHandler, notFoundHandler } from '../server/middleware/error-handler.js'
 import { authMiddleware, optionalAuthMiddleware } from '../server/middleware/auth.js'
 import { validateBody } from '../server/middleware/validation.js'
+import { telemetryMiddleware } from '../server/lib/telemetry.js'
 
 // Import route handlers
 import crypto from 'crypto'
 import authRoutes from '../server/routes/auth.js'
 import bootstrapRoutes from '../server/routes/bootstrap.js'
+import pulseRoutes from '../server/routes/pulse.js'
 import profileRoutes from '../server/routes/profile.js'
 import goalRoutes from '../server/routes/goals.js'
 import roadmapRoutes from '../server/routes/roadmap.js'
@@ -72,6 +74,7 @@ app.use(cors({
 app.use(express.json({ limit: '512kb' }))
 app.use(express.urlencoded({ extended: true, limit: '512kb' }))
 app.use(cookieParser())
+app.use(telemetryMiddleware)
 
 // Global rate limiting (per-user token hash when authenticated, high shared-NAT IP ceiling for public traffic)
 function extractAuthToken(req: Request): string | undefined {
@@ -133,6 +136,7 @@ app.get('/api/health', (_req: Request, res: Response) => {
 // ============================================
 
 app.use('/api/auth', authLimiter, authRoutes)
+app.use('/api/pulse', pulseRoutes)
 
 // ============================================
 // PROTECTED ROUTES (auth required)

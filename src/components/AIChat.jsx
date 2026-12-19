@@ -1,8 +1,10 @@
 import { useState, useRef, useEffect } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useApp } from '../hooks/AppContext'
 import { api } from '../services/api'
 import { getAIResponse } from '../utils/aiEngine'
 import { sound } from '../utils/sound'
+import RichMarkdownRenderer from './RichMarkdownRenderer'
 
 const MODES = [
   { id: 'dsa', label: 'DSA Solver', icon: 'code', placeholder: 'Ask any DSA problem (e.g. "Solve LRU Cache in O(1)" or "Explain DP on grids")...' },
@@ -32,101 +34,9 @@ const MODE_PROMPTS = {
 
 const LANGUAGES = ['JavaScript', 'Python', 'Java', 'C++', 'C']
 
-// Safe React Markdown + Fenced Code Block renderer (Zero dangerouslySetInnerHTML / Zero XSS)
-function renderInline(line, keyPrefix) {
-  const parts = line.split(/(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)/g)
-  return parts.map((part, idx) => {
-    const key = `${keyPrefix}-${idx}`
-    if (part.startsWith('**') && part.endsWith('**')) {
-      return <strong key={key} className="font-semibold text-[var(--on-surface)]">{part.slice(2, -2)}</strong>
-    }
-    if (part.startsWith('`') && part.endsWith('`')) {
-      return (
-        <code
-          key={key}
-          className="mono text-[12px] px-1.5 py-0.5 rounded bg-[var(--surface)] border border-[var(--border)] text-[var(--primary)]"
-        >
-          {part.slice(1, -1)}
-        </code>
-      )
-    }
-    if (part.startsWith('*') && part.endsWith('*')) {
-      return <em key={key}>{part.slice(1, -1)}</em>
-    }
-    return <span key={key}>{part}</span>
-  })
-}
-
-function CodeBlock({ lang, code }) {
-  const [copied, setCopied] = useState(false)
-  function handleCopy() {
-    navigator.clipboard?.writeText(code).catch(() => {})
-    setCopied(true)
-    setTimeout(() => setCopied(false), 1600)
-  }
-  return (
-    <div className="my-2.5 rounded-xl overflow-hidden border border-[var(--border)] bg-[#0d1117]">
-      <div className="flex items-center justify-between px-3 py-1.5 bg-white/[0.04] border-b border-white/[0.08] text-[11px] text-slate-300">
-        <span className="mono font-semibold uppercase tracking-wide">{lang || 'code'}</span>
-        <button
-          type="button"
-          onClick={handleCopy}
-          className="inline-flex items-center gap-1 text-[11px] text-slate-300 hover:text-white transition-colors"
-        >
-          <span className="material-symbols-outlined text-[14px]">{copied ? 'check' : 'content_copy'}</span>
-          <span>{copied ? 'Copied' : 'Copy'}</span>
-        </button>
-      </div>
-      <pre className="p-3 overflow-x-auto text-[12px] leading-relaxed mono text-slate-100 m-0">
-        <code>{code}</code>
-      </pre>
-    </div>
-  )
-}
-
-function SafeMentorMessage({ text }) {
-  const blocks = []
-  const regex = /```([a-zA-Z0-9+#-]*)\n([\s\S]*?)```/g
-  let lastIndex = 0
-  let match
-
-  while ((match = regex.exec(text)) !== null) {
-    if (match.index > lastIndex) {
-      blocks.push({ type: 'text', content: text.slice(lastIndex, match.index) })
-    }
-    blocks.push({ type: 'code', lang: match[1] || 'code', content: match[2].trimEnd() })
-    lastIndex = regex.lastIndex
-  }
-  if (lastIndex < text.length) {
-    blocks.push({ type: 'text', content: text.slice(lastIndex) })
-  }
-
-  return (
-    <div className="space-y-1.5 text-[13px] leading-relaxed">
-      {blocks.map((block, bIdx) => {
-        if (block.type === 'code') {
-          return <CodeBlock key={`b-${bIdx}`} lang={block.lang} code={block.content} />
-        }
-        return block.content.split('\n').map((line, lIdx) => {
-          const trimmed = line.trim()
-          if (!trimmed) return <div key={`b-${bIdx}-l-${lIdx}`} className="h-1.5" />
-          if (trimmed.startsWith('- ') || trimmed.startsWith('• ')) {
-            return (
-              <div key={`b-${bIdx}-l-${lIdx}`} className="flex items-start gap-2 pl-1">
-                <span className="text-[var(--primary)] mt-0.5">•</span>
-                <span className="flex-1">{renderInline(trimmed.slice(2), `${bIdx}-${lIdx}`)}</span>
-              </div>
-            )
-          }
-          return <p key={`b-${bIdx}-l-${lIdx}`} className="m-0">{renderInline(line, `${bIdx}-${lIdx}`)}</p>
-        })
-      })}
-    </div>
-  )
-}
-
 export default function AIChat() {
   const { auth, logout, progress, profile, practice, attempts, addPracticeQuestion } = useApp()
+  const navigate = useNavigate()
   const [mode, setMode] = useState('dsa')
   const [hintFirst, setHintFirst] = useState(false)
   const [language, setLanguage] = useState('JavaScript')
@@ -137,17 +47,18 @@ export default function AIChat() {
       id: 1,
       role: 'assistant',
       text:
-        'I’m your **SmartPrep Technical Mentor**. Pick a mode above — **DSA Solver**, **Debug Code**, or **Study Coach** — and ask any complex coding, algorithm, or career-prep question.',
+        '### SmartPrep Technical Mentor\nPick a mode above — **DSA Solver**, **Debug Code**, or **Study Coach** — or jump into the **Mock Interview Room** for a live timed round.\n\n- **Structured walkthroughs** with intuition, clean code, and `O(...)` complexity tables\n- **Live token streaming** powered by Groq + Gemini failover',
       time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     },
   ])
   const [input, setInput] = useState('')
   const [typing, setTyping] = useState(false)
+  const [streamingId, setStreamingId] = useState(null)
   const bottomRef = useRef(null)
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [messages, typing])
+    bottomRef.current?.scrollIntoView({ behavior: streamingId ? 'auto' : 'smooth' })
+  }, [messages, typing, streamingId])
 
   useEffect(() => {
     api
@@ -156,77 +67,135 @@ export default function AIChat() {
         if (res?.success && res.data) setProviderInfo(res.data)
       })
       .catch(() => {})
-  }, [auth?.user?.id])
+  }, [auth?.userId])
 
   async function sendMessage(text) {
     const clean = text.trim()
     if (!clean || typing) return
     sound.playPop()
 
+    const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     const userMsg = {
       id: Date.now(),
       role: 'user',
       text: clean,
-      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      time: nowTime,
     }
+    const assistantId = Date.now() + 1
     const recentHistory = messages.slice(-8).map((m) => ({
       role: m.role,
       text: String(m.text || '').slice(0, 2800),
     }))
-    setMessages((m) => [...m, userMsg])
+
+    setMessages((m) => [
+      ...m,
+      userMsg,
+      {
+        id: assistantId,
+        interactionId: null,
+        feedback: null,
+        role: 'assistant',
+        text: '',
+        provider: 'streaming',
+        suggestedPractice: null,
+        time: nowTime,
+      },
+    ])
     setInput('')
     setTyping(true)
+    setStreamingId(assistantId)
+
+    const payload = {
+      message: clean,
+      mode,
+      hintFirst,
+      language,
+      history: recentHistory,
+    }
 
     try {
-      const json = await api.queryMentor({
-        message: clean,
-        mode,
-        hintFirst,
-        language,
-        history: recentHistory,
+      let receivedAnyDelta = false
+      const streamed = await api.streamMentor(payload, (delta) => {
+        receivedAnyDelta = true
+        setMessages((prev) =>
+          prev.map((m) => (m.id === assistantId ? { ...m, text: (m.text || '') + delta } : m))
+        )
       })
-      if (json?.success && json.data?.reply) {
+
+      if (streamed?.reply || receivedAnyDelta) {
         setProviderInfo({
-          configured: json.data.provider !== 'local-fallback',
-          provider: json.data.provider,
-          model: json.data.model,
+          configured: streamed.provider !== 'local-fallback',
+          provider: streamed.provider,
+          model: streamed.model,
         })
-        setMessages((m) => [
-          ...m,
-          {
-            id: Date.now() + 1,
-            interactionId: json.data.interactionId || null,
-            feedback: null,
-            role: 'assistant',
-            text: json.data.reply,
-            provider: json.data.provider,
-            suggestedPractice: json.data.suggestedPractice || null,
-            time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-          },
-        ])
-      } else {
-        throw new Error(json?.message || 'Fallback')
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === assistantId
+              ? {
+                  ...m,
+                  text: streamed.reply || m.text,
+                  provider: streamed.provider,
+                  model: streamed.model,
+                  interactionId: streamed.interactionId || null,
+                  suggestedPractice: streamed.suggestedPractice || null,
+                }
+              : m
+          )
+        )
+        return
       }
-    } catch (err) {
-      const status = err?.status
-      const reply =
-        status === 401
-          ? '**Your session has expired.** Click **Sign In Again** below to reconnect to the live Groq/Gemini AI Mentor.'
-          : status === 429
-            ? '**Rate limit reached.** Please wait a moment and try your question again.'
-            : getAIResponse(clean, progress || {}, profile || {}, practice || [], attempts || [])
-      setMessages((m) => [
-        ...m,
-        {
-          id: Date.now() + 1,
-          role: 'assistant',
-          text: reply,
-          provider: status === 401 ? 'session-expired' : status === 429 ? 'rate-limited' : 'local-fallback',
-          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        },
-      ])
+      throw new Error('Empty stream')
+    } catch (streamErr) {
+      // Seamless fallback to standard JSON /api/ai/kernel if SSE fails
+      try {
+        if (streamErr?.status === 401 || streamErr?.status === 429) throw streamErr
+        const json = await api.queryMentor(payload)
+        if (json?.success && json.data?.reply) {
+          setProviderInfo({
+            configured: json.data.provider !== 'local-fallback',
+            provider: json.data.provider,
+            model: json.data.model,
+          })
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === assistantId
+                ? {
+                    ...m,
+                    text: json.data.reply,
+                    provider: json.data.provider,
+                    model: json.data.model,
+                    interactionId: json.data.interactionId || null,
+                    suggestedPractice: json.data.suggestedPractice || null,
+                  }
+                : m
+            )
+          )
+          return
+        }
+        throw new Error(json?.message || 'Fallback')
+      } catch (err) {
+        const status = err?.status
+        const reply =
+          status === 401
+            ? '**Your session has expired.** Click **Sign In Again** below to reconnect to the live Groq/Gemini AI Mentor.'
+            : status === 429
+              ? '**Rate limit reached.** Please wait a moment and try your question again.'
+              : getAIResponse(clean, progress || {}, profile || {}, practice || [], attempts || [])
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === assistantId
+              ? {
+                  ...m,
+                  text: reply,
+                  provider: status === 401 ? 'session-expired' : status === 429 ? 'rate-limited' : 'local-fallback',
+                }
+              : m
+          )
+        )
+      }
     } finally {
       setTyping(false)
+      setStreamingId(null)
     }
   }
 
@@ -271,7 +240,7 @@ export default function AIChat() {
                   sound.playPop()
                   setMode(m.id)
                 }}
-                className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-semibold border transition-all ${
+                className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
                   active
                     ? 'border-[var(--border-bright)] bg-[var(--primary-bg)] text-[var(--primary)]'
                     : 'border-[var(--border)] bg-[var(--surface-mid)]/60 text-[var(--on-surface-dim)] hover:text-[var(--on-surface)]'
@@ -282,6 +251,17 @@ export default function AIChat() {
               </button>
             )
           })}
+          <button
+            type="button"
+            onClick={() => {
+              sound.playPop()
+              navigate('/interview')
+            }}
+            className="shrink-0 inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-semibold border border-[var(--border-bright)]/60 bg-[var(--primary-bg)]/45 text-[var(--on-surface)] hover:border-[var(--primary)] transition-all cursor-pointer"
+          >
+            <span className="material-symbols-outlined text-[15px] text-[var(--primary)]">record_voice_over</span>
+            <span>Mock Interview</span>
+          </button>
         </div>
 
         <div className="flex items-center justify-between sm:justify-end gap-2 flex-wrap">
@@ -293,7 +273,7 @@ export default function AIChat() {
                   sound.playPop()
                   setHintFirst((v) => !v)
                 }}
-                className={`px-2.5 py-1.5 sm:py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
+                className={`px-2.5 py-1.5 sm:py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
                   hintFirst
                     ? 'border-[var(--border-bright)] bg-[var(--primary-bg)] text-[var(--primary)]'
                     : 'border-[var(--border)] bg-[var(--surface-mid)]/60 text-[var(--on-surface-dim)]'
@@ -331,120 +311,126 @@ export default function AIChat() {
       </div>
 
       {/* Messages Stream */}
-      <div className="flex-1 overflow-y-auto py-3 space-y-3 min-h-0">
-        {messages.map((msg) => (
-          <div
-            key={msg.id}
-            className={`flex gap-2.5 items-end sp-fadein ${msg.role === 'user' ? 'flex-row-reverse' : 'flex-row'}`}
-          >
-            {msg.role === 'assistant' && (
-              <div className="w-7 h-7 rounded-lg shrink-0 bg-[var(--primary)] flex items-center justify-center text-white">
-                <span className="material-symbols-outlined text-[16px]">school</span>
-              </div>
-            )}
+      <div className="flex-1 overflow-y-auto py-3 space-y-3.5 min-h-0 pr-1">
+        {messages.map((msg) => {
+          const isActivelyStreaming = streamingId === msg.id
+          return (
             <div
-              className={`max-w-[88%] sm:max-w-[82%] rounded-2xl px-3.5 py-2.5 ${
-                msg.role === 'user'
-                  ? 'bg-[var(--primary)] text-white rounded-br-sm'
-                  : 'bg-[var(--surface-mid)]/85 text-[var(--on-surface)] border border-[var(--border)] rounded-bl-sm'
-              }`}
+              key={msg.id}
+              className={`flex gap-2.5 items-start ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
             >
-              {msg.role === 'user' ? (
-                <p className="text-[13px] leading-relaxed whitespace-pre-wrap m-0">{msg.text}</p>
-              ) : (
-                <SafeMentorMessage text={msg.text} />
-              )}
-
-              {msg.provider === 'session-expired' && (
-                <div className="mt-2.5 pt-2 border-t border-[var(--border)]">
-                  <button
-                    type="button"
-                    onClick={() => logout()}
-                    className="sp-btn-primary inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-semibold"
-                  >
-                    <span className="material-symbols-outlined text-[15px]">login</span>
-                    <span>Sign In Again</span>
-                  </button>
+              {msg.role === 'assistant' && (
+                <div className="w-7 h-7 rounded-lg bg-[var(--primary)] flex items-center justify-center text-white shrink-0 mt-0.5 shadow-sm">
+                  <span className="material-symbols-outlined text-[16px]">school</span>
                 </div>
               )}
-
-              {msg.suggestedPractice && (
-                <div className="mt-2.5 pt-2 border-t border-[var(--border)] flex items-center justify-between gap-2 flex-wrap">
-                  <span className="text-[11px] text-[var(--on-surface-dim)]">
-                    Recommended: <strong className="text-[var(--on-surface)]">{msg.suggestedPractice.title}</strong>
-                  </span>
-                  <button
-                    type="button"
-                    disabled={!!addedTitles[msg.suggestedPractice.title]}
-                    onClick={() => handleAddSuggested(msg.suggestedPractice)}
-                    className="sp-btn-secondary inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold"
-                  >
-                    <span className="material-symbols-outlined text-[14px]">
-                      {addedTitles[msg.suggestedPractice.title] ? 'check_circle' : 'add_circle'}
-                    </span>
-                    <span>
-                      {addedTitles[msg.suggestedPractice.title] ? 'Added to queue' : 'Add to Practice Queue'}
-                    </span>
-                  </button>
-                </div>
-              )}
-
               <div
-                className={`flex items-center justify-between gap-2 text-[10px] mt-1.5 ${
-                  msg.role === 'user' ? 'text-white/70 justify-end' : 'text-[var(--on-surface-dim)]'
+                className={`max-w-[90%] sm:max-w-[84%] rounded-2xl px-4 py-3 ${
+                  msg.role === 'user'
+                    ? 'bg-[var(--primary)] text-white rounded-br-sm shadow-sm'
+                    : 'bg-[var(--surface-mid)]/90 text-[var(--on-surface)] border border-[var(--border)] rounded-bl-sm'
                 }`}
               >
-                <span>{msg.time}</span>
-                {msg.role === 'assistant' && msg.interactionId && (
-                  <span className="inline-flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => handleFeedback(msg.id, msg.interactionId, 'HELPFUL')}
-                      aria-label="Mark helpful"
-                      className={`p-0.5 rounded transition-colors ${
-                        msg.feedback === 'HELPFUL' ? 'text-[var(--primary)]' : 'hover:text-[var(--on-surface)]'
-                      }`}
-                    >
-                      <span className="material-symbols-outlined text-[14px]">thumb_up</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleFeedback(msg.id, msg.interactionId, 'NOT_HELPFUL')}
-                      aria-label="Mark not helpful"
-                      className={`p-0.5 rounded transition-colors ${
-                        msg.feedback === 'NOT_HELPFUL' ? 'text-[var(--error)]' : 'hover:text-[var(--on-surface)]'
-                      }`}
-                    >
-                      <span className="material-symbols-outlined text-[14px]">thumb_down</span>
-                    </button>
-                  </span>
+                {msg.role === 'user' ? (
+                  <p className="text-[13px] leading-relaxed whitespace-pre-wrap m-0">{msg.text}</p>
+                ) : isActivelyStreaming && !msg.text ? (
+                  <div className="flex items-center gap-2 text-xs text-[var(--on-surface-dim)] py-0.5">
+                    <span className="w-2 h-2 rounded-full bg-[var(--primary)] animate-ping" />
+                    <span>Streaming {activeModeMeta.label.toLowerCase()} answer...</span>
+                  </div>
+                ) : (
+                  <RichMarkdownRenderer text={msg.text} streaming={isActivelyStreaming} />
                 )}
+
+                {msg.provider === 'session-expired' && (
+                  <div className="mt-2.5 pt-2 border-t border-[var(--border)]">
+                    <button
+                      type="button"
+                      onClick={() => logout()}
+                      className="sp-btn-primary inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-semibold"
+                    >
+                      <span className="material-symbols-outlined text-[15px]">login</span>
+                      <span>Sign In Again</span>
+                    </button>
+                  </div>
+                )}
+
+                {msg.suggestedPractice && (
+                  <div className="mt-3 pt-2.5 border-t border-[var(--border)] flex items-center justify-between gap-2 flex-wrap">
+                    <span className="text-[11.5px] text-[var(--on-surface-dim)]">
+                      Recommended drill: <strong className="text-[var(--on-surface)]">{msg.suggestedPractice.title}</strong>
+                    </span>
+                    <button
+                      type="button"
+                      disabled={!!addedTitles[msg.suggestedPractice.title]}
+                      onClick={() => handleAddSuggested(msg.suggestedPractice)}
+                      className="sp-btn-secondary inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold"
+                    >
+                      <span className="material-symbols-outlined text-[14px]">
+                        {addedTitles[msg.suggestedPractice.title] ? 'check_circle' : 'add_circle'}
+                      </span>
+                      <span>
+                        {addedTitles[msg.suggestedPractice.title] ? 'Added to queue' : 'Add to Practice Queue'}
+                      </span>
+                    </button>
+                  </div>
+                )}
+
+                <div
+                  className={`flex items-center justify-between gap-2 text-[10px] mt-2 pt-1.5 border-t ${
+                    msg.role === 'user'
+                      ? 'border-white/15 text-white/75 justify-end'
+                      : 'border-[var(--border)]/50 text-[var(--on-surface-dim)]'
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-1.5 font-mono">
+                    <span>{msg.time}</span>
+                    {msg.role === 'assistant' && msg.provider && msg.provider !== 'streaming' && (
+                      <span className="px-1.5 py-0.2 rounded bg-[var(--surface)]/70 border border-[var(--border)] text-[9.5px] uppercase">
+                        {msg.provider}
+                      </span>
+                    )}
+                  </span>
+                  {msg.role === 'assistant' && msg.interactionId && (
+                    <span className="inline-flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => handleFeedback(msg.id, msg.interactionId, 'HELPFUL')}
+                        aria-label="Mark helpful"
+                        className={`p-0.5 rounded transition-colors cursor-pointer ${
+                          msg.feedback === 'HELPFUL' ? 'text-[var(--primary)]' : 'hover:text-[var(--on-surface)]'
+                        }`}
+                      >
+                        <span className="material-symbols-outlined text-[14px]">thumb_up</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleFeedback(msg.id, msg.interactionId, 'NOT_HELPFUL')}
+                        aria-label="Mark not helpful"
+                        className={`p-0.5 rounded transition-colors cursor-pointer ${
+                          msg.feedback === 'NOT_HELPFUL' ? 'text-[var(--error)]' : 'hover:text-[var(--on-surface)]'
+                        }`}
+                      >
+                        <span className="material-symbols-outlined text-[14px]">thumb_down</span>
+                      </button>
+                    </span>
+                  )}
+                </div>
               </div>
             </div>
-          </div>
-        ))}
-
-        {typing && (
-          <div className="flex gap-2.5 items-end">
-            <div className="w-7 h-7 rounded-lg bg-[var(--primary)] flex items-center justify-center text-white">
-              <span className="material-symbols-outlined text-[16px]">school</span>
-            </div>
-            <div className="bg-[var(--surface-mid)] border border-[var(--border)] rounded-2xl rounded-bl-sm px-3.5 py-2.5 text-xs text-[var(--on-surface-dim)]">
-              Thinking through your {activeModeMeta.label.toLowerCase()} request...
-            </div>
-          </div>
-        )}
+          )
+        })}
         <div ref={bottomRef} />
       </div>
 
       {/* Mode-Specific Quick Prompts */}
-      <div className="sp-hscroll flex sm:flex-wrap gap-1.5 py-2 border-t border-[var(--border)] min-w-0 max-w-full">
+      <div className="sp-hscroll flex gap-1.5 py-2 border-t border-[var(--border)] min-w-0 max-w-full">
         {prompts.map((p) => (
           <button
             key={p}
             type="button"
             onClick={() => sendMessage(p)}
-            className="shrink-0 text-[11px] px-3 py-2 sm:py-1.5 rounded-full border border-[var(--border)] bg-[var(--surface-mid)]/75 text-[var(--on-surface-dim)] hover:text-[var(--on-surface)] hover:border-[var(--border-bright)] transition-colors"
+            className="shrink-0 text-[11px] px-3 py-2 sm:py-1.5 rounded-full border border-[var(--border)] bg-[var(--surface-mid)]/75 text-[var(--on-surface-dim)] hover:text-[var(--on-surface)] hover:border-[var(--border-bright)] transition-colors cursor-pointer"
           >
             {p}
           </button>

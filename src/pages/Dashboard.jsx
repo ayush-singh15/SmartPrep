@@ -6,6 +6,10 @@ import StudySession from '../components/StudySession'
 import DiagnosticQuiz from '../components/DiagnosticQuiz'
 import BrandLogo from '../components/BrandLogo'
 import ConsistencyHeatmap from '../components/ConsistencyHeatmap'
+import LiveStudyPulse from '../components/LiveStudyPulse'
+import WeakSpotBlitzModal from '../components/WeakSpotBlitzModal'
+import ReadinessCardModal from '../components/ReadinessCardModal'
+import AnimatedCounter from '../components/AnimatedCounter'
 import { BACKEND_ROADMAP, OTHER_ROADMAPS, WEAK_AREAS, GOALS } from '../data/mockData'
 import { HERO_THEMES } from '../data/heroThemes'
 import { sound } from '../utils/sound'
@@ -23,6 +27,8 @@ export default function Dashboard() {
   const navigate = useNavigate()
   const [showSession, setShowSession] = useState(false)
   const [showQuiz, setShowQuiz] = useState(false)
+  const [showBlitz, setShowBlitz] = useState(false)
+  const [showCard, setShowCard] = useState(false)
   const [quoteIndex, setQuoteIndex] = useState(0)
   const activeHero = HERO_THEMES.find(h => h.id === heroTheme) || HERO_THEMES[0]
   const activeQuote = activeHero.quotes[quoteIndex % activeHero.quotes.length]
@@ -69,6 +75,11 @@ export default function Dashboard() {
       {/* Modals placed cleanly outside the document flow */}
       {showSession && <StudySession onClose={() => setShowSession(false)} />}
       {showQuiz && <DiagnosticQuiz onClose={() => setShowQuiz(false)} />}
+      {showBlitz && <WeakSpotBlitzModal onClose={() => setShowBlitz(false)} />}
+      {showCard && <ReadinessCardModal onClose={() => setShowCard(false)} />}
+
+      {/* Live Community Studying Pulse */}
+      <LiveStudyPulse variant="compact" />
 
       {/* ── 1. GREETING & PIPELINE HERO CARD ── */}
       <div className="sp-card p-5 sm:p-6 overflow-hidden sp-reveal sp-stagger-1">
@@ -107,12 +118,49 @@ export default function Dashboard() {
           <ProgressBar value={progress?.overallPercent || 0} max={100} height={7} />
 
           <div className="flex items-center justify-between text-xs text-[var(--on-surface-dim)] mt-2.5 flex-wrap gap-1">
-            <span className="font-mono">{progress?.overallPercent || 0}% complete</span>
+            <span className="font-mono"><AnimatedCounter value={progress?.overallPercent || 0} suffix="% complete" /></span>
             <span className="text-[var(--on-surface-dim)] font-medium flex items-center gap-1.5">
               <span className="w-1.5 h-1.5 rounded-full bg-[var(--primary)]" />
               On track
             </span>
           </div>
+        </div>
+
+        {/* High-Impact Power Actions Strip (Blitz, Mock Interview, Share Badge) */}
+        <div className="flex items-center gap-2 flex-wrap mt-3.5">
+          <button
+            type="button"
+            onClick={() => {
+              sound.playPop()
+              setShowBlitz(true)
+            }}
+            className="sp-btn-secondary px-3 py-1.5 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <span className="material-symbols-outlined text-[16px] text-[var(--primary)]">style</span>
+            <span>5-Min Weak-Spot Blitz</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              sound.playPop()
+              navigate('/interview')
+            }}
+            className="sp-btn-secondary px-3 py-1.5 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <span className="material-symbols-outlined text-[16px] text-[var(--primary)]">record_voice_over</span>
+            <span>Mock Interview</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              sound.playPop()
+              setShowCard(true)
+            }}
+            className="sp-btn-secondary px-3 py-1.5 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <span className="material-symbols-outlined text-[16px] text-[var(--primary)]">badge</span>
+            <span>Share Readiness Card</span>
+          </button>
         </div>
 
         {/* Smartphone Edition Thumb Quick-Actions */}

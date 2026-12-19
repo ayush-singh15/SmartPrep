@@ -4660,3 +4660,82 @@ button:active:not(:disabled) {
 .sp-liquid-batman      { --liq-1: #f59e0b; --liq-2: #64748b; --liq-3: #334155; }
 .sp-liquid-superman    { --liq-1: #2563eb; --liq-2: #dc2626; --liq-3: #facc15; }
 .sp-liquid-wonderwoman { --liq-1: #e11d48; --liq-2: #fbbf24; --liq-3: #9f1239; }
+
+
+/* ============================================
+   60FPS ZERO-LAG GPU ANIMATIONS:
+   1. Circular Portal Wipe (View Transitions API)
+   2. Roadmap SVG Energy Beams
+   3. Floating +XP Toast Pills
+   ============================================ */
+
+html.sp-portal-vt::view-transition-old(root),
+html.sp-portal-vt::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+html.sp-portal-vt::view-transition-old(root) {
+  z-index: 1;
+}
+
+html.sp-portal-vt::view-transition-new(root) {
+  z-index: 9999;
+}
+
+@keyframes sp-energy-flow {
+  from {
+    stroke-dashoffset: 32;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.sp-energy-beam {
+  animation: sp-energy-flow 1.4s linear infinite;
+}
+
+@keyframes sp-node-pulse {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.08);
+  }
+}
+
+.sp-stage-node-active {
+  animation: sp-node-pulse 2.2s ease-in-out infinite;
+}
+
+@keyframes sp-xp-pop {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.92);
+  }
+  16% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  84% {
+    opacity: 1;
+    transform: translate3d(0, -4px, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -14px, 0) scale(0.96);
+  }
+}
+
+.sp-xp-toast {
+  animation: sp-xp-pop 2.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sp-energy-beam,
+  .sp-stage-node-active,
+  .sp-xp-toast {
+    animation: none !important;
+  }
+}

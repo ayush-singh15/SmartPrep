@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { useApp } from '../hooks/AppContext'
 import { HERO_THEMES } from '../data/heroThemes'
 import { sound } from '../utils/sound'
+import { runPortalViewTransition } from '../utils/viewTransition'
 
 export default function HeroThemePicker() {
   const { heroTheme, setHeroTheme, fxEnabled, toggleFx } = useApp()
@@ -115,10 +116,10 @@ export default function HeroThemePicker() {
                 type="button"
                 role="menuitemradio"
                 aria-checked={active}
-                onClick={() => {
+                onClick={(e) => {
                   sound.playPop()
-                  setHeroTheme(item.id)
                   setOpen(false)
+                  runPortalViewTransition(() => setHeroTheme(item.id), e)
                 }}
                 className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left transition-all active:scale-[0.98] ${
                   active

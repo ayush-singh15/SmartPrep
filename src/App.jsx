@@ -5,6 +5,7 @@ import Sidebar from './components/Sidebar'
 import BottomNavigation from './components/BottomNavigation'
 import SpatialDepthLayer from './components/SpatialDepthLayer'
 import ThemeBackdrop from './components/ThemeBackdrop'
+import XPToastLayer from './components/XPToastLayer'
 import { useApp } from './hooks/AppContext'
 
 const AvengerFXLayer = lazy(() => import('./components/AvengerFXLayer'))
@@ -18,6 +19,8 @@ const loadPractice = () => import('./pages/Practice')
 const loadLeaderboard = () => import('./pages/Leaderboard')
 const loadHowItWorks = () => import('./pages/HowItWorks')
 const loadProfile = () => import('./pages/Profile')
+const loadMockInterview = () => import('./pages/MockInterview')
+const loadAdminDashboard = () => import('./pages/AdminDashboard')
 const loadLanding = () => import('./pages/Landing')
 const loadLogin = () => import('./pages/Login')
 
@@ -29,6 +32,8 @@ const Practice = lazy(loadPractice)
 const Leaderboard = lazy(loadLeaderboard)
 const HowItWorks = lazy(loadHowItWorks)
 const Profile = lazy(loadProfile)
+const MockInterview = lazy(loadMockInterview)
+const AdminDashboard = lazy(loadAdminDashboard)
 const Landing = lazy(loadLanding)
 const Login = lazy(loadLogin)
 
@@ -137,6 +142,7 @@ export default function App() {
       <ThemeBackdrop />
       {fxOverlay}
       <SpatialDepthLayer />
+      <XPToastLayer />
       <Navbar onOpenCommand={() => setCmdOpen(true)} />
       <Sidebar />
       {commandModal}
@@ -149,7 +155,9 @@ export default function App() {
               <Route path="/goals" element={<Goals />} />
               <Route path="/assistant" element={<Assistant />} />
               <Route path="/practice" element={<Practice />} />
+              <Route path="/interview" element={<MockInterview />} />
               <Route path="/leaderboard" element={<Leaderboard />} />
+              <Route path="/admin" element={<AdminDashboard />} />
               <Route path="/how-it-works" element={<HowItWorks />} />
               <Route path="/profile" element={<Profile />} />
               <Route path="*" element={<Navigate to="/dashboard" replace />} />

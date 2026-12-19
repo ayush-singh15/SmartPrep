@@ -97,24 +97,37 @@ function buildSystemPrompt(req: MentorRequest): string {
       ? hintFirst
         ? `MODE: DSA SOCRATIC MENTOR (HINT-FIRST).
 - Do NOT dump the full final code unless the student explicitly asks for the full solution.
-- Give: 1) Core pattern/intuition, 2) Two progressive hints, 3) Target Time & Space complexity, 4) One clarifying question to test their understanding.`
+- Structure cleanly using ### Markdown headings:
+  ### 1. Core Pattern & Intuition
+  ### 2. Progressive Hints (2 numbered steps)
+  ### 3. Target Complexity
+  ### 4. Quick Check-In Question`
         : `MODE: DSA & ALGORITHM MENTOR (FULL WALKTHROUGH).
 - Solve the problem clearly like a senior FAANG interviewer mentoring a student.
-- Structure every solution cleanly:
-  1. **Intuition & Pattern** (why this pattern fits)
-  2. **Brute Force vs Optimal** (brief comparison)
-  3. **Clean ${language} Code** (inside a fenced \`\`\`${language.toLowerCase()} code block, well-commented, handles edge cases)
-  4. **Complexity** (Time O(...) and Space O(...))
-  5. **Key Edge Cases** (2-3 crisp bullets)`
+- Structure every solution cleanly using ### Markdown headings, numbered steps, a fenced code block, and a Markdown table:
+  ### 1. Core Intuition & Pattern
+  (2-3 crisp sentences explaining WHY this pattern fits)
+  ### 2. Step-by-Step Approach
+  (Numbered steps: 1., 2., 3.)
+  ### 3. Clean ${language} Implementation
+  (Inside a fenced \`\`\`${language.toLowerCase()} code block, well-commented, handles edge cases)
+  ### 4. Complexity Analysis
+  | Metric | Optimal | Brute Force | Why |
+  | --- | --- | --- | --- |
+  | Time | O(...) | O(...) | ... |
+  | Space | O(...) | O(...) | ... |
+  ### 5. Key Edge Cases & Interview Traps
+  (2-3 crisp bullets)`
       : mode === 'debug'
         ? `MODE: CODE DEBUGGER & REVIEWER.
-- Identify the exact root cause of the bug or logic flaw first.
-- Explain WHY it fails on a concrete input.
-- Show the minimal corrected ${language} code inside a fenced code block.
-- Suggest 2 edge-case tests to verify the fix.`
+- Structure cleanly using ### Markdown headings:
+  ### 1. Exact Root Cause
+  ### 2. Concrete Failing Input Trace
+  ### 3. Corrected ${language} Code (inside a fenced \`\`\`${language.toLowerCase()} block)
+  ### 4. Verification Edge-Case Tests`
         : `MODE: STUDY & CAREER MENTOR.
-- Use the student's live progress and weak topics below to give a concrete, realistic study plan, mock interview question, or concept breakdown.
-- Be direct, encouraging, and specific (exact time blocks and next steps).`
+- Use the student's live progress and weak topics below to give a concrete, realistic study plan, mock interview drill, or concept breakdown.
+- Structure with ### Markdown headings, numbered action blocks, and bold time estimates.`
 
   return `You are **SmartPrep Mentor**, an expert CS & Software Engineering study buddy and technical mentor for engineering students.
 You are NOT a generic chatbot — you teach with precision, clarity, and real engineering depth.
@@ -124,8 +137,9 @@ ${telemetry}
 
 ${modeRules}
 
-RULES:
-- Keep answers crisp, well-structured in Markdown, and easy to read on both desktop and phones.
+FORMATTING & CLARITY RULES:
+- Keep answers crisp, scannable, and well-structured in Markdown (### headings, **bold** key terms, \`inline code\`, numbered lists, and compact Markdown tables).
+- NEVER output raw LaTeX dollar delimiters like $O(\\log n)$ or \\log_2 n — always write clean readable notation like \`O(log n)\`, \`O(n²)\`, \`log₂(n)\`.
 - Never fabricate student metrics that aren't in the telemetry above.
 - If you recommend a specific practice problem, end with a single line in this exact format:
   [PRACTICE_SUGGESTION: Problem Title | Topic Name]`
@@ -454,5 +468,273 @@ export async function runMentorAgent(req: MentorRequest): Promise<MentorResult> 
     model: 'rule-mentor-v2',
     mode: req.mode,
     suggestedPractice: fb.suggestion,
+  }
+}
+
+// ============================================
+// REAL-TIME SSE TOKEN STREAMING
+// ============================================
+
+async function streamOpenAICompatible(
+  endpoint: string,
+  apiKey: string,
+  model: string,
+  systemPrompt: string,
+  req: MentorRequest,
+  allowGroqDiscovery: boolean,
+  onDelta: (chunk: string) => void
+): Promise<{ fullText: string; modelUsed: string }> {
+  const messages = [
+    { role: 'system', content: systemPrompt },
+    ...(req.history || []).slice(-8).map((h) => ({ role: h.role, content: h.text.slice(0, 3000) })),
+    { role: 'user', content: req.message },
+  ]
+
+  const tryModel = async (targetModel: string) => {
+    const res = await fetchWithTimeout(
+      endpoint,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({ model: targetModel, messages, temperature: 0.4, max_tokens: 1500, stream: true }),
+      },
+      18_000
+    )
+    return res
+  }
+
+  let targetModel =
+    allowGroqDiscovery && cachedDiscoveredGroqModel && cachedDiscoveredGroqModel.expiresAt > Date.now()
+      ? cachedDiscoveredGroqModel.model
+      : model
+
+  let res = await tryModel(targetModel)
+  if (!res.ok && allowGroqDiscovery && res.status === 404) {
+    const discovered = await discoverActiveGroqModel(apiKey)
+    if (discovered && discovered !== targetModel) {
+      targetModel = discovered
+      res = await tryModel(targetModel)
+    }
+  }
+
+  if (!res.ok || !res.body) {
+    throw new Error(`Stream API ${res.status} (${targetModel})`)
+  }
+
+  const reader = res.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  let fullText = ''
+
+  while (true) {
+    const { value, done } = await reader.read()
+    if (done) break
+    buffer += decoder.decode(value, { stream: true })
+    const lines = buffer.split('\n')
+    buffer = lines.pop() || ''
+    for (const rawLine of lines) {
+      const line = rawLine.trim()
+      if (!line.startsWith('data:')) continue
+      const payload = line.slice(5).trim()
+      if (payload === '[DONE]') continue
+      try {
+        const parsed = JSON.parse(payload)
+        const delta = parsed?.choices?.[0]?.delta?.content
+        if (typeof delta === 'string' && delta.length > 0) {
+          fullText += delta
+          onDelta(delta)
+        }
+      } catch {
+        // Ignore partial SSE lines
+      }
+    }
+  }
+
+  if (!fullText.trim()) throw new Error('Empty stream response')
+  return { fullText, modelUsed: targetModel }
+}
+
+export async function streamMentorAgent(
+  req: MentorRequest,
+  onDelta: (chunk: string) => void
+): Promise<MentorResult> {
+  const providers = getConfiguredProviders()
+  const systemPrompt = buildSystemPrompt(req)
+
+  for (const target of providers) {
+    if (target.provider === 'groq' || target.provider === 'openai') {
+      let emitted = false
+      try {
+        const endpoint =
+          target.provider === 'groq'
+            ? 'https://api.groq.com/openai/v1/chat/completions'
+            : 'https://api.openai.com/v1/chat/completions'
+        const key = target.provider === 'groq' ? process.env.GROQ_API_KEY! : process.env.OPENAI_API_KEY!
+        const streamed = await streamOpenAICompatible(
+          endpoint,
+          key,
+          target.model,
+          systemPrompt,
+          req,
+          target.provider === 'groq',
+          (chunk) => {
+            emitted = true
+            onDelta(chunk)
+          }
+        )
+        const { cleanText, suggestion } = extractSuggestion(streamed.fullText)
+        return {
+          reply: cleanText,
+          provider: target.provider,
+          model: streamed.modelUsed,
+          mode: req.mode,
+          suggestedPractice: suggestion,
+        }
+      } catch (err) {
+        console.warn(`Mentor stream (${target.provider}) failed, falling back:`, err)
+        if (emitted) break
+      }
+    }
+  }
+
+  // Fallback to non-streaming call (e.g. Gemini or local-fallback) and emit cleanly
+  const result = await runMentorAgent(req)
+  const words = result.reply.split(/(\s+)/)
+  const step = Math.max(4, Math.ceil(words.length / 28))
+  for (let i = 0; i < words.length; i += step) {
+    onDelta(words.slice(i, i + step).join(''))
+  }
+  return result
+}
+
+// ============================================
+// AI MOCK INTERVIEW SIMULATOR
+// ============================================
+
+export interface MockInterviewRequest {
+  action: 'start' | 'respond' | 'evaluate'
+  roundType: 'dsa' | 'system-design' | 'cs-core'
+  difficulty: 'Easy' | 'Medium' | 'Hard'
+  language?: string
+  answer?: string
+  history?: HistoryTurn[]
+  student: StudentContext
+}
+
+export interface InterviewScorecard {
+  overallScore: number
+  verdict: 'Strong Hire' | 'Hire' | 'Lean Hire' | 'Needs Practice'
+  breakdown: {
+    problemSolving: number
+    complexity: number
+    edgeCases: number
+    communication: number
+  }
+  strengths: string[]
+  improvements: string[]
+  recommendedTopic: string
+}
+
+export async function runMockInterviewAgent(req: MockInterviewRequest): Promise<{
+  reply: string
+  provider: string
+  model: string
+  scorecard?: InterviewScorecard | null
+}> {
+  const roundLabel =
+    req.roundType === 'dsa'
+      ? 'DSA & Coding Interview'
+      : req.roundType === 'system-design'
+        ? 'Backend & System Design Interview'
+        : 'CS Core Viva (OS, DBMS, CN, OOP)'
+
+  if (req.action === 'evaluate') {
+    const evalPrompt = `Evaluate my complete mock interview transcript above for this ${req.difficulty} ${roundLabel}.
+Return ONLY a valid JSON object (no markdown fences) with this exact shape:
+{"overallScore": 82, "verdict": "Hire", "breakdown": {"problemSolving": 85, "complexity": 80, "edgeCases": 78, "communication": 85}, "strengths": ["...", "..."], "improvements": ["...", "..."], "recommendedTopic": "...", "summaryMarkdown": "### Interviewer Debrief\\n..."}`
+
+    const mentorRes = await runMentorAgent({
+      message: evalPrompt,
+      mode: 'coach',
+      language: req.language || 'JavaScript',
+      history: [...(req.history || []), ...(req.answer ? [{ role: 'user' as const, text: req.answer }] : [])],
+      student: req.student,
+    })
+
+    try {
+      const jsonMatch = mentorRes.reply.match(/\{[\s\S]*\}/)
+      if (jsonMatch) {
+        const parsed = JSON.parse(jsonMatch[0])
+        const clamp = (n: unknown, def = 72) => Math.max(0, Math.min(100, Math.round(Number(n) || def)))
+        const overall = clamp(parsed.overallScore, 75)
+        const verdict: InterviewScorecard['verdict'] =
+          overall >= 85 ? 'Strong Hire' : overall >= 72 ? 'Hire' : overall >= 58 ? 'Lean Hire' : 'Needs Practice'
+        const scorecard: InterviewScorecard = {
+          overallScore: overall,
+          verdict,
+          breakdown: {
+            problemSolving: clamp(parsed?.breakdown?.problemSolving, overall),
+            complexity: clamp(parsed?.breakdown?.complexity, overall - 4),
+            edgeCases: clamp(parsed?.breakdown?.edgeCases, overall - 6),
+            communication: clamp(parsed?.breakdown?.communication, overall + 2),
+          },
+          strengths: Array.isArray(parsed.strengths) ? parsed.strengths.slice(0, 3).map(String) : ['Clear structured thinking'],
+          improvements: Array.isArray(parsed.improvements) ? parsed.improvements.slice(0, 3).map(String) : ['State time & space complexity explicitly'],
+          recommendedTopic: String(parsed.recommendedTopic || req.student.weakTopics[0] || 'Arrays & Hashing'),
+        }
+        return {
+          reply: String(parsed.summaryMarkdown || `### Hiring Committee Verdict: **${verdict}** (${overall}/100)`),
+          provider: mentorRes.provider,
+          model: mentorRes.model,
+          scorecard,
+        }
+      }
+    } catch {
+      // Fall through to deterministic heuristic scorecard
+    }
+
+    const combinedLen = [...(req.history || []).filter((h) => h.role === 'user').map((h) => h.text), req.answer || ''].join(' ').length
+    const baseScore = Math.min(88, Math.max(52, 55 + Math.round(combinedLen / 28)))
+    return {
+      reply: `### Interviewer Debrief\nSolid effort across the **${req.difficulty} ${roundLabel}** round. Review the scorecard breakdown below and drill the recommended topic next.`,
+      provider: mentorRes.provider,
+      model: mentorRes.model,
+      scorecard: {
+        overallScore: baseScore,
+        verdict: baseScore >= 75 ? 'Hire' : 'Lean Hire',
+        breakdown: {
+          problemSolving: baseScore,
+          complexity: Math.max(45, baseScore - 5),
+          edgeCases: Math.max(45, baseScore - 8),
+          communication: Math.min(95, baseScore + 4),
+        },
+        strengths: ['Engaged directly with interviewer prompts', 'Structured problem decomposition'],
+        improvements: ['State big-O time & space complexity upfront', 'Call out boundary/empty-input edge cases early'],
+        recommendedTopic: req.student.weakTopics[0] || req.student.currentTopics[0] || 'Data Structures',
+      },
+    }
+  }
+
+  const promptMessage =
+    req.action === 'start'
+      ? `Act as a friendly but rigorous senior technical interviewer conducting a ${req.difficulty} ${roundLabel} tailored to a ${req.student.goalTitle} candidate (preferred language: ${req.language || 'JavaScript'}, weak/focus areas: ${req.student.weakTopics.slice(0, 3).join(', ') || 'core fundamentals'}). Present ONE realistic interview problem clearly with ### Problem Statement, constraints/context, and ask me to walk through my initial approach before coding. Do NOT reveal the solution.`
+      : `Continue acting as my technical interviewer in this ${req.difficulty} ${roundLabel}. Evaluate my latest response ("${req.answer || ''}") briefly in 2 sentences, then ask ONE sharp follow-up question (probing complexity, trade-offs, scalability, or an edge case) without giving away the full answer.`
+
+  const res = await runMentorAgent({
+    message: promptMessage,
+    mode: 'coach',
+    language: req.language || 'JavaScript',
+    history: req.history || [],
+    student: req.student,
+  })
+
+  return {
+    reply: res.reply,
+    provider: res.provider,
+    model: res.model,
+    scorecard: null,
   }
 }

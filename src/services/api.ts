@@ -664,6 +664,122 @@ class ApiClient {
     }, true, 35000)
   }
 
+  async streamMentor(
+    payload: {
+      message: string
+      mode?: 'dsa' | 'debug' | 'coach'
+      hintFirst?: boolean
+      language?: string
+      history?: Array<{ role: 'user' | 'assistant'; text: string }>
+    },
+    onDelta: (delta: string) => void
+  ): Promise<{
+    reply: string
+    provider: string
+    model: string
+    mode: string
+    interactionId?: string | null
+    suggestedPractice?: { title: string; topic: string } | null
+  }> {
+    const storedToken = this.getStoredAccessToken()
+    const doFetch = (token: string | null) =>
+      fetch(`${this.baseUrl}/ai/stream`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify(payload),
+      })
+
+    let res = await doFetch(storedToken)
+    if (res.status === 401) {
+      const refreshed = await this.refreshToken()
+      const freshToken = refreshed?.data?.accessToken || null
+      if (freshToken) this.updateStoredAccessToken(freshToken)
+      res = await doFetch(freshToken)
+    }
+
+    if (!res.ok || !res.body) {
+      const err = new Error(`Stream HTTP ${res.status}`)
+      ;(err as any).status = res.status
+      throw err
+    }
+
+    const reader = res.body.getReader()
+    const decoder = new TextDecoder()
+    let buffer = ''
+    let accumulated = ''
+    let finalMeta: any = null
+
+    while (true) {
+      const { value, done } = await reader.read()
+      if (done) break
+      buffer += decoder.decode(value, { stream: true })
+      const lines = buffer.split('\n')
+      buffer = lines.pop() || ''
+      for (const raw of lines) {
+        const line = raw.trim()
+        if (!line.startsWith('data:')) continue
+        try {
+          const parsed = JSON.parse(line.slice(5).trim())
+          if (typeof parsed.delta === 'string') {
+            accumulated += parsed.delta
+            onDelta(parsed.delta)
+          }
+          if (parsed.done) {
+            finalMeta = parsed
+          }
+        } catch {
+          // Ignore malformed chunk
+        }
+      }
+    }
+
+    const cleanAcc = accumulated.replace(/\[PRACTICE_SUGGESTION:[^\]]+\]/gi, '').trim()
+    return {
+      reply: finalMeta?.reply || cleanAcc,
+      provider: finalMeta?.provider || 'groq',
+      model: finalMeta?.model || 'stream',
+      mode: finalMeta?.mode || payload.mode || 'dsa',
+      interactionId: finalMeta?.interactionId || null,
+      suggestedPractice: finalMeta?.suggestedPractice || null,
+    }
+  }
+
+  async runMockInterview(payload: {
+    action: 'start' | 'respond' | 'evaluate'
+    roundType: 'dsa' | 'system-design' | 'cs-core'
+    difficulty: 'Easy' | 'Medium' | 'Hard'
+    language?: string
+    answer?: string
+    history?: Array<{ role: 'user' | 'assistant'; text: string }>
+  }) {
+    return this.request<{
+      reply: string
+      provider: string
+      model: string
+      xpAwarded: number
+      scorecard?: {
+        overallScore: number
+        verdict: string
+        breakdown: {
+          problemSolving: number
+          complexity: number
+          edgeCases: number
+          communication: number
+        }
+        strengths: string[]
+        improvements: string[]
+        recommendedTopic: string
+      } | null
+    }>('/ai/interview', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }, true, 35000)
+  }
+
   async submitAIFeedback(payload: { interactionId: string; feedback: 'HELPFUL' | 'NOT_HELPFUL' }) {
     return this.request<{ id: string; feedback: string }>('/ai/feedback', {
       method: 'POST',
@@ -724,8 +840,32 @@ class ApiClient {
   }
 
   // ============================================
-  // SYSTEM
+  // SYSTEM & PUBLIC LIVE PULSE
   // ============================================
+
+  async getPublicPulse() {
+    return this.request<{
+      studyingNow: number
+      activeToday: number
+      totalLearners: number
+      sessionsThisWeek: number
+      hoursThisWeek: number
+      problemsSolvedTotal: number
+      activeTracks: Array<{ goalId: string; title: string; learners: number }>
+      feed: Array<{ id: string; actor: string; track: string; action: string; timeAgo: string; kind: string }>
+      updatedAt: string
+    }>('/pulse', { credentials: 'omit' }, false)
+  }
+
+  async getSystemOverview() {
+    return this.request<{
+      viewerRole: string
+      load: any
+      infrastructure: any
+      metrics: any
+      timestamp: string
+    }>('/system/overview')
+  }
 
   async checkHealth() {
     return this.request('/health')

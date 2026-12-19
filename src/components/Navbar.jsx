@@ -43,6 +43,8 @@ export default function Navbar({ onOpenCommand } = {}) {
     location.pathname === '/dashboard' ? 'My week' :
     location.pathname === '/roadmap' ? 'My Roadmap' :
     location.pathname === '/goals' ? 'Career Targets' :
+    location.pathname === '/interview' ? 'Mock Interview' :
+    location.pathname === '/admin' ? 'Live Telemetry' :
     location.pathname === '/assistant' ? 'Study guide' :
     location.pathname === '/how-it-works' ? 'Documentation' :
     location.pathname === '/profile' ? 'Profile & Settings' : 'SmartPrep'
@@ -217,6 +219,8 @@ export default function Navbar({ onOpenCommand } = {}) {
 
                   <div className="max-h-[46dvh] sm:max-h-none overflow-y-auto overscroll-contain">
                     <MenuItem id="menu-landing" icon="public" label="Landing Page" onClick={() => { setMenuOpen(false); navigate('/') }} />
+                    <MenuItem id="menu-interview" icon="record_voice_over" label="AI Mock Interview" onClick={() => { setMenuOpen(false); navigate('/interview') }} />
+                    <MenuItem id="menu-admin" icon="monitoring" label="Admin & Load Telemetry" onClick={() => { setMenuOpen(false); navigate('/admin') }} />
                     <MenuItem id="menu-profile" icon="person" label="Profile & Settings" onClick={() => { setMenuOpen(false); navigate('/profile') }} />
                     <MenuItem id="menu-goals" icon="explore" label="Career goals" onClick={() => { setMenuOpen(false); navigate('/goals') }} />
                     <MenuItem id="menu-how" icon="help_outline" label="How it works" onClick={() => { setMenuOpen(false); navigate('/how-it-works') }} />

@@ -1,4 +1,4 @@
-// SmartPrep Stampede-Proof In-Memory Runtime Cache + CDN Cache-Control Helpers
+// SmartPrep Stampede-Proof In-Memory Runtime Cache + Hit/Miss Telemetry
 // Coalesces concurrent cold misses (single-flight) so 1,000 simultaneous requests
 // trigger at most 1 database query per warm Vercel Fluid Compute instance.
 
@@ -11,6 +11,10 @@ const store = new Map<string, CacheEntry<unknown>>()
 const inFlight = new Map<string, Promise<unknown>>()
 const MAX_ENTRIES = 256
 
+let cacheHits = 0
+let cacheMisses = 0
+let coalescedHits = 0
+
 export async function getOrLoadCached<T>(
   key: string,
   ttlMs: number,
@@ -19,14 +23,17 @@ export async function getOrLoadCached<T>(
   const now = Date.now()
   const hit = store.get(key) as CacheEntry<T> | undefined
   if (hit && hit.expiresAt > now) {
+    cacheHits++
     return hit.value
   }
 
   const pending = inFlight.get(key) as Promise<T> | undefined
   if (pending) {
+    coalescedHits++
     return pending
   }
 
+  cacheMisses++
   const promise = (async () => {
     try {
       const fresh = await loader()
@@ -48,5 +55,17 @@ export async function getOrLoadCached<T>(
 export function invalidateCachePrefix(prefix: string): void {
   for (const key of store.keys()) {
     if (key.startsWith(prefix)) store.delete(key)
+  }
+}
+
+export function getCacheStats() {
+  const total = cacheHits + coalescedHits + cacheMisses
+  const effectiveHits = cacheHits + coalescedHits
+  return {
+    entries: store.size,
+    hits: cacheHits,
+    coalescedHits,
+    misses: cacheMisses,
+    hitRatePct: total > 0 ? Math.round((effectiveHits / total) * 100) : 100,
   }
 }

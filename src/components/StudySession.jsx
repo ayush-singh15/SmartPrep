@@ -2,6 +2,15 @@ import { useState, useEffect, useRef } from 'react'
 import { useApp } from '../hooks/AppContext'
 import { sound } from '../utils/sound'
 import { triggerConfetti } from '../utils/confetti'
+import { focusAudio } from '../utils/focusAudio'
+import { emitXpToast } from '../utils/viewTransition'
+
+const AMBIENT_SOUNDS = [
+  { id: 'off', label: 'Silent', icon: 'volume_off' },
+  { id: 'brown', label: 'Brown Noise', icon: 'graphic_eq' },
+  { id: 'rain', label: 'Soft Rain', icon: 'water_drop' },
+  { id: 'drone', label: 'Focus Drone', icon: 'waves' },
+]
 
 const PRESETS = [
   { label: '25 min', minutes: 25, runSeconds: 25 * 60 },
@@ -25,8 +34,16 @@ export default function StudySession({ onClose }) {
   const [running, setRunning] = useState(false)
   const [secondsLeft, setSecondsLeft] = useState(25 * 60)
   const [completed, setCompleted] = useState(false)
+  const [zenMode, setZenMode] = useState(false)
+  const [ambient, setAmbient] = useState('off')
   const [quoteIdx] = useState(() => Math.floor(Math.random() * QUOTES.length))
   const intervalRef = useRef(null)
+
+  useEffect(() => {
+    return () => {
+      focusAudio.stop()
+    }
+  }, [])
 
   useEffect(() => {
     if (!running) return
@@ -69,8 +86,16 @@ export default function StudySession({ onClose }) {
 
   function handleComplete() {
     sound.playSuccess()
+    focusAudio.stop()
     addStudySession(selectedMinutes)
+    emitXpToast(Math.max(15, Math.round(selectedMinutes * 0.6)), `${selectedMinutes}m Focus Session Logged!`)
     onClose && onClose()
+  }
+
+  function toggleAmbient(nextId) {
+    sound.playPop()
+    setAmbient(nextId)
+    focusAudio.start(nextId)
   }
 
   const mm = String(Math.floor(secondsLeft / 60)).padStart(2, '0')
@@ -90,9 +115,9 @@ export default function StudySession({ onClose }) {
       <div className="sp-fadein" style={{
         background: 'linear-gradient(145deg, var(--surface-low) 0%, rgba(16, 24, 38, 0.98) 100%)',
         border: '1px solid var(--border-bright)',
-        borderRadius: 16, padding: 26,
-        width: '100%', maxWidth: 380, maxHeight: '90vh', overflowY: 'auto',
-        display: 'flex', flexDirection: 'column', gap: 18,
+        borderRadius: zenMode ? 24 : 16, padding: zenMode ? 36 : 26,
+        width: '100%', maxWidth: zenMode ? 520 : 395, maxHeight: '92vh', overflowY: 'auto',
+        display: 'flex', flexDirection: 'column', gap: 16,
         boxShadow: '0 20px 50px -10px rgba(0, 0, 0, 0.7), 0 0 30px -5px var(--primary-glow)',
       }}>
         {/* Header */}
@@ -106,18 +131,36 @@ export default function StudySession({ onClose }) {
               <span className="material-symbols-outlined" style={{ fontSize: 18 }}>timer</span>
             </div>
             <div>
-              <div className="mono" style={{ color: 'var(--primary)', fontSize: '0.6875rem', fontWeight: 700 }}>SMARTPREP FOCUS</div>
+              <div className="mono" style={{ color: 'var(--primary)', fontSize: '0.6875rem', fontWeight: 700 }}>SMARTPREP ZEN FOCUS</div>
               <div style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--on-surface)' }}>Deep Work Timer</div>
             </div>
           </div>
-          <button onClick={onClose} style={{
-            width: 30, height: 30, borderRadius: 6,
-            background: 'var(--surface-mid)', border: '1px solid var(--border)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            cursor: 'pointer', color: 'var(--on-surface-dim)'
-          }}>
-            <span className="material-symbols-outlined" style={{ fontSize: 18 }}>close</span>
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <button
+              type="button"
+              title="Toggle Zen Expanded Mode"
+              onClick={() => setZenMode((z) => !z)}
+              style={{
+                width: 30, height: 30, borderRadius: 6,
+                background: zenMode ? 'var(--primary-bg)' : 'var(--surface-mid)',
+                border: `1px solid ${zenMode ? 'var(--primary)' : 'var(--border)'}`,
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                cursor: 'pointer', color: zenMode ? 'var(--primary)' : 'var(--on-surface-dim)'
+              }}
+            >
+              <span className="material-symbols-outlined" style={{ fontSize: 17 }}>
+                {zenMode ? 'close_fullscreen' : 'open_in_full'}
+              </span>
+            </button>
+            <button onClick={() => { focusAudio.stop(); onClose && onClose() }} style={{
+              width: 30, height: 30, borderRadius: 6,
+              background: 'var(--surface-mid)', border: '1px solid var(--border)',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              cursor: 'pointer', color: 'var(--on-surface-dim)'
+            }}>
+              <span className="material-symbols-outlined" style={{ fontSize: 18 }}>close</span>
+            </button>
+          </div>
         </div>
 
         {/* Motivational Quote */}
@@ -188,6 +231,33 @@ export default function StudySession({ onClose }) {
             ))}
           </div>
         )}
+
+        {/* Zero-Download WebAudio Ambient Focus Soundscapes */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <div className="mono" style={{ fontSize: '0.65rem', color: 'var(--on-surface-dim)', letterSpacing: '0.06em' }}>
+            AMBIENT FOCUS SOUNDSCAPE (0 KB SYNTH)
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6 }}>
+            {AMBIENT_SOUNDS.map((a) => (
+              <button
+                key={a.id}
+                type="button"
+                onClick={() => toggleAmbient(a.id)}
+                style={{
+                  padding: '6px 4px', borderRadius: 8, cursor: 'pointer',
+                  border: `1px solid ${ambient === a.id ? 'var(--primary)' : 'var(--border)'}`,
+                  background: ambient === a.id ? 'var(--primary-bg)' : 'var(--surface-mid)',
+                  color: ambient === a.id ? 'var(--primary)' : 'var(--on-surface-dim)',
+                  fontSize: '0.68rem', fontWeight: 600,
+                  display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2,
+                }}
+              >
+                <span className="material-symbols-outlined" style={{ fontSize: 15 }}>{a.icon}</span>
+                <span>{a.label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
 
         {/* Controls */}
         {completed ? (

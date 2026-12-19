@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useApp } from '../hooks/AppContext'
 import { GOALS } from '../data/mockData'
+import ReadinessCardModal from '../components/ReadinessCardModal'
 
 const YEARS = ['1st Year', '2nd Year', '3rd Year', '4th Year']
 const SEMESTERS = ['1st Semester', '2nd Semester', '3rd Semester', '4th Semester', '5th Semester', '6th Semester', '7th Semester', '8th Semester']
@@ -12,6 +13,7 @@ export default function Profile() {
   const navigate = useNavigate()
   const displayName = profile?.name || user?.name || auth?.name || 'Student'
   const [editing, setEditing] = useState(false)
+  const [showCard, setShowCard] = useState(false)
   const [form, setForm] = useState({ ...profile, name: displayName })
   const [saved, setSaved] = useState(false)
 
@@ -61,14 +63,26 @@ export default function Profile() {
             @{auth?.username || user?.username || profile?.username || 'student'} • {auth?.email || user?.email || profile?.email || 'Active Learner'}
           </div>
         </div>
-        <button
-          className={editing ? 'sp-btn-secondary' : 'sp-btn-primary'}
-          onClick={() => { if (editing) handleSave(); else { setForm({ ...profile, name: displayName }); setEditing(true) } }}
-          style={{ padding: '6px 14px', fontSize: '0.8125rem', flexShrink: 0 }}
-        >
-          {editing ? 'Save' : 'Edit'}
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="sp-btn-secondary"
+            onClick={() => setShowCard(true)}
+            style={{ padding: '6px 12px', fontSize: '0.8125rem', display: 'inline-flex', alignItems: 'center', gap: 5 }}
+          >
+            <span className="material-symbols-outlined" style={{ fontSize: 16 }}>badge</span>
+            Share Card
+          </button>
+          <button
+            className={editing ? 'sp-btn-secondary' : 'sp-btn-primary'}
+            onClick={() => { if (editing) handleSave(); else { setForm({ ...profile, name: displayName }); setEditing(true) } }}
+            style={{ padding: '6px 14px', fontSize: '0.8125rem', flexShrink: 0 }}
+          >
+            {editing ? 'Save' : 'Edit'}
+          </button>
+        </div>
       </div>
+      {showCard && <ReadinessCardModal onClose={() => setShowCard(false)} />}
 
       {saved && (
         <div style={{

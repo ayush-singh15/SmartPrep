@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useApp } from '../hooks/AppContext'
 import { api } from '../services/api'
 import { GOALS } from '../data/mockData'
+import { emitXpToast } from '../utils/viewTransition'
 
 const TEST_CASES = {
   'Two Sum': [{ id: 1, input: '[2,7,11,15]\n9', expected: '[0,1]' }, { id: 2, input: '[3,2,4]\n6', expected: '[1,2]' }],
@@ -235,11 +236,67 @@ export default function PracticeBoard() {
       <div className="sp-practice-stats"><div><strong>{practice.length}</strong><span>in your queue</span></div><div><strong>{done}</strong><span>solved</span></div><div><strong>{practice.length ? Math.round(done / practice.length * 100) : 0}%</strong><span>completion</span></div></div>
       {showForm && <form className="sp-practice-form" onSubmit={submit}><input autoFocus placeholder="Question name" value={form.title} onChange={e => setForm({ ...form, title: e.target.value })} /><input placeholder="Link (optional)" value={form.url} onChange={e => setForm({ ...form, url: e.target.value })} /><input placeholder="Topic" value={form.topic} onChange={e => setForm({ ...form, topic: e.target.value })} /><select value={form.source} onChange={e => setForm({ ...form, source: e.target.value })}><option>LeetCode</option><option>HackerRank</option><option>Class / notes</option><option>Personal</option></select><button className="sp-btn-primary" type="submit">Save</button></form>}
       <div className="sp-practice-toolbar"><div className="sp-practice-filters"><button className={activeTopic === 'All topics' ? 'active' : ''} onClick={() => setActiveTopic('All topics')}>All topics</button>{topics.map(topic => <button key={topic} className={activeTopic === topic ? 'active' : ''} onClick={() => setActiveTopic(topic)}>{topic}</button>)}</div><button className="sp-sheet-toggle" onClick={() => setShowSheet(value => !value)}><span className="material-symbols-outlined">{showSheet ? 'expand_less' : 'expand_more'}</span> Topic sheet</button></div>
-      <div className="sp-practice-list">{questions.length === 0 ? <div className="sp-practice-empty"><span className="material-symbols-outlined">playlist_add</span><p>Your queue is empty. Add a question or pick one from the topic sheet.</p></div> : questions.map(item => <div className={`sp-practice-item ${item.status === 'DONE' ? 'is-done' : ''}`} key={item.id}><button className="sp-practice-check" onClick={() => togglePracticeQuestion(item.id)} aria-label="Toggle solved"><span className="material-symbols-outlined">{item.status === 'DONE' ? 'check_circle' : 'radio_button_unchecked'}</span></button><button className="sp-practice-copy sp-practice-open-answer" onClick={() => openReview(item)}><strong>{item.title}</strong><span>{item.topic || 'General practice'} · {item.source} · explain your approach</span></button>{item.url && <a href={item.url} target="_blank" rel="noreferrer" className="sp-practice-open"><span className="material-symbols-outlined">open_in_new</span></a>}<button className="sp-practice-delete" onClick={() => removePracticeQuestion(item.id)} aria-label="Delete question"><span className="material-symbols-outlined">delete</span></button></div>)}</div>
+      <div className="sp-practice-list">{questions.length === 0 ? <div className="sp-practice-empty"><span className="material-symbols-outlined">playlist_add</span><p>Your queue is empty. Add a question or pick one from the topic sheet.</p></div> : questions.map(item => <SwipeablePracticeItem key={item.id} item={item} onToggle={() => { if (String(item.status || '').toUpperCase() !== 'DONE') emitXpToast(40, `Solved: ${item.title.slice(0, 22)}`); togglePracticeQuestion(item.id) }} onOpenReview={() => openReview(item)} onRemove={() => removePracticeQuestion(item.id)} />)}</div>
     </section>
     {showSheet && <aside className="sp-sheet"><div className="sp-sheet-header"><div><span className="sp-eyebrow">{goalTitle} sheet</span><h2>Pick today’s topic</h2></div><span className="sp-sheet-count">{SHEET.length} topics</span></div>{availableDaily.length > 0 && <button type="button" className="sp-btn-secondary" style={{ width: '100%', padding: '8px 10px', marginBottom: 12, fontSize: '0.75rem' }} onClick={loadStarterPack}>+ Add 3 starter {goalTitle} questions</button>}{SHEET.map(group => <section key={group.topic} className="sp-sheet-group"><h3>{group.topic}</h3>{group.items.map(title => { const already = practice.some(item => item.title === title); return <button key={title} disabled={already} onClick={() => addSheetQuestion(title, group.topic)}><span className="material-symbols-outlined">{already ? 'check_circle' : 'add_circle'}</span><span>{title}</span></button> })}</section>)}<p className="sp-sheet-note">Curated for {goalTitle}. Switch your goal anytime to load a different track sheet.</p></aside>}
     {selected && <div className="sp-answer-modal"><div className="sp-answer-card"><button className="sp-answer-close" onClick={() => setSelected(null)} aria-label="Close review"><span className="material-symbols-outlined">close</span></button><span className="sp-eyebrow">Explain your solution</span><h2>{selected.title}</h2><p>Write your approach in your own words. SmartPrep checks whether you included an idea, complexity, and edge case.</p><form onSubmit={reviewAnswer}><textarea autoFocus value={answer} onChange={e => setAnswer(e.target.value)} placeholder="I would solve this by..." rows={7} /><button className="sp-btn-primary" type="submit">Check my explanation</button></form>{feedback && <div className={`sp-answer-feedback ${feedback.type}`}><span className="material-symbols-outlined">{feedback.type === 'success' ? 'check_circle' : 'lightbulb'}</span>{feedback.text}</div>}<button type="button" className="sp-code-toggle" onClick={() => setShowCode(value => !value)}><span className="material-symbols-outlined">{showCode ? "expand_less" : "code"}</span>{showCode ? "Hide code workspace" : "Paste or write your solution"}</button>{showCode && <form className="sp-solution-form" onSubmit={reviewSolutionSubmit}><label>Your solution <span>Paste code or write pseudocode</span></label><select className="sp-language-select" value={language} onChange={e => { setLanguage(e.target.value); setSolution(TEMPLATES[e.target.value]?.[selected?.title] || "") }}><option>JavaScript</option><option>Python</option><option>Java</option><option>C++</option></select><button type="button" className="sp-template-button" onClick={loadTemplate}>Load starter template</button><textarea value={solution} onChange={e => setSolution(e.target.value)} placeholder="Paste your solution here..." rows={9} /><div className="sp-test-cases"><label>Sample test cases <span>These inputs are sent to the code runner</span></label>{testCases.map(test => <div className="sp-test-row" key={test.id}><input placeholder="Input" value={test.input} onChange={e => updateTestCase(test.id, "input", e.target.value)} /><input placeholder="Expected output" value={test.expected} onChange={e => updateTestCase(test.id, "expected", e.target.value)} /></div>)}<button type="button" className="sp-test-add" onClick={() => setTestCases(cases => [...cases, { id: Date.now(), input: "", expected: "" }])}>+ Add test case</button></div><div className="sp-solution-actions"><button className="sp-btn-secondary" type="button" onClick={runSolution}>{running ? "Checking..." : "Run backend check"}</button><button className="sp-btn-secondary" type="submit">{reviewing ? "Reviewing..." : "Review solution"}</button></div>{runResult && <div className={`sp-answer-feedback ${runResult.type}`}><span className="material-symbols-outlined">{runResult.type === 'success' ? 'check_circle' : 'error'}</span><div><strong>{runResult.text}</strong>{runResult.results?.map(test => <div key={test.id} className="sp-run-result"><span>{test.passed ? '✓' : '✕'} Test {test.id}: {test.status}</span>{test.stderr && <small>{test.stderr}</small>}{test.compileOutput && <small>{test.compileOutput}</small>}{test.stdout && <small>Output: {test.stdout}</small>}</div>)}</div></div>}</form>}{showCode && solutionFeedback && <div className={`sp-answer-feedback ${solutionFeedback.type}`}><span className="material-symbols-outlined">{solutionFeedback.type === 'success' ? 'check_circle' : 'lightbulb'}</span>{solutionFeedback.text}</div>}</div></div>}
   </div>
+}
+
+function SwipeablePracticeItem({ item, onToggle, onOpenReview, onRemove }) {
+  const startX = useRef(null)
+  const [offsetX, setOffsetX] = useState(0)
+  const isDone = String(item.status || '').toUpperCase() === 'DONE'
+
+  return (
+    <div
+      className={`sp-practice-item ${isDone ? 'is-done' : ''}`}
+      onTouchStart={(e) => {
+        startX.current = e.touches[0]?.clientX ?? null
+      }}
+      onTouchMove={(e) => {
+        if (startX.current === null) return
+        const dx = (e.touches[0]?.clientX ?? startX.current) - startX.current
+        if (Math.abs(dx) > 12) {
+          setOffsetX(Math.max(-56, Math.min(56, dx * 0.6)))
+        }
+      }}
+      onTouchEnd={(e) => {
+        if (startX.current === null) return
+        const dx = (e.changedTouches[0]?.clientX ?? startX.current) - startX.current
+        startX.current = null
+        setOffsetX(0)
+        if (dx > 68) {
+          if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+            try { navigator.vibrate(14) } catch { /* ignore */ }
+          }
+          onToggle()
+        } else if (dx < -68) {
+          onOpenReview()
+        }
+      }}
+      style={{
+        transform: offsetX ? `translate3d(${offsetX}px, 0, 0)` : undefined,
+        transition: offsetX ? 'none' : 'transform 0.2s cubic-bezier(0.22, 1, 0.36, 1)',
+      }}
+    >
+      <button className="sp-practice-check" onClick={onToggle} aria-label="Toggle solved">
+        <span className="material-symbols-outlined">{isDone ? 'check_circle' : 'radio_button_unchecked'}</span>
+      </button>
+      <button className="sp-practice-copy sp-practice-open-answer" onClick={onOpenReview}>
+        <strong>{item.title}</strong>
+        <span>{item.topic || 'General practice'} · {item.source} · explain your approach</span>
+      </button>
+      {item.url && (
+        <a href={item.url} target="_blank" rel="noreferrer" className="sp-practice-open">
+          <span className="material-symbols-outlined">open_in_new</span>
+        </a>
+      )}
+      <button className="sp-practice-delete" onClick={onRemove} aria-label="Delete question">
+        <span className="material-symbols-outlined">delete</span>
+      </button>
+    </div>
+  )
 }
 
 

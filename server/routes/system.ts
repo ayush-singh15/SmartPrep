@@ -8,6 +8,10 @@ import { prisma } from '../lib/prisma.js'
 import { resetSchema } from '../lib/validators.js'
 import { successResponse, createErrorResponse, ErrorCodes, HttpStatus } from '../lib/api-response.js'
 import { requireRole } from '../middleware/auth.js'
+import { getLiveLoadSnapshot } from '../lib/telemetry.js'
+import { getOrLoadCached } from '../lib/runtime-cache.js'
+import { hasDistributedRateLimit } from '../lib/distributed-rate-limit.js'
+import { getMentorProviderStatus } from '../services/mentor-agent.js'
 
 const router = Router()
 const MAX_AUDIT_LIMIT = 100
@@ -73,6 +77,127 @@ router.post('/reset', requireRole('ADMIN'), validateBody(resetSchema), asyncHand
   res.json(successResponse({
     message: 'Database reset to initial state successfully',
   }, 'Demo data reset complete'))
+}))
+
+// ============================================
+// LIVE SYSTEM & LOAD TELEMETRY OVERVIEW (authenticated workspace observability)
+// ============================================
+
+router.get('/overview', asyncHandler(async (req: Request, res: Response) => {
+  const load = getLiveLoadSnapshot()
+  const mentorStatus = getMentorProviderStatus()
+
+  const dbMetrics = await getOrLoadCached('system:overview-db', 15_000, async () => {
+    const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000)
+    const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)
+
+    const [
+      totalUsers,
+      activeUsers24h,
+      totalSessions,
+      weeklySessionsAgg,
+      totalPractice,
+      solvedPractice,
+      totalCodeRuns,
+      totalMentorCalls,
+      helpfulMentorCalls,
+      ratedMentorCalls,
+      goals,
+      groupedProgress,
+      recentActivity,
+    ] = await Promise.all([
+      prisma.user.count(),
+      prisma.user.count({ where: { lastLoginAt: { gte: dayAgo } } }),
+      prisma.studySession.count(),
+      prisma.studySession.aggregate({
+        where: { completedAt: { gte: weekAgo } },
+        _count: { _all: true },
+        _sum: { durationMinutes: true },
+      }),
+      prisma.practiceItem.count(),
+      prisma.practiceItem.count({ where: { status: 'DONE' } }),
+      prisma.codeExecution.count(),
+      prisma.mentorInteraction.count(),
+      prisma.mentorInteraction.count({ where: { feedback: 'HELPFUL' } }),
+      prisma.mentorInteraction.count({ where: { feedback: { not: null } } }),
+      prisma.goal.findMany({ select: { id: true, title: true } }),
+      prisma.progress.groupBy({ by: ['goalId'], _count: { _all: true } }),
+      prisma.activity.findMany({
+        orderBy: { createdAt: 'desc' },
+        take: 12,
+        select: {
+          id: true,
+          text: true,
+          color: true,
+          createdAt: true,
+          user: {
+            select: {
+              name: true,
+              username: true,
+              profile: { select: { currentGoalId: true } },
+            },
+          },
+        },
+      }),
+    ])
+
+    const countMap = new Map(groupedProgress.map((r) => [r.goalId, r._count._all]))
+    const goalDistribution = goals
+      .map((g) => ({
+        goalId: g.id,
+        title: g.title,
+        learners: countMap.get(g.id) || 0,
+      }))
+      .sort((a, b) => b.learners - a.learners)
+
+    return {
+      users: {
+        total: totalUsers,
+        active24h: activeUsers24h,
+      },
+      study: {
+        totalSessions,
+        sessionsThisWeek: weeklySessionsAgg._count._all || 0,
+        hoursThisWeek: Math.round(((weeklySessionsAgg._sum.durationMinutes || 0) / 60) * 10) / 10,
+      },
+      practice: {
+        totalItems: totalPractice,
+        solvedItems: solvedPractice,
+        completionPct: totalPractice > 0 ? Math.round((solvedPractice / totalPractice) * 100) : 0,
+        codeExecutions: totalCodeRuns,
+      },
+      aiMentor: {
+        totalInteractions: totalMentorCalls,
+        ratedInteractions: ratedMentorCalls,
+        helpfulCount: helpfulMentorCalls,
+        helpfulPct: ratedMentorCalls > 0 ? Math.round((helpfulMentorCalls / ratedMentorCalls) * 100) : 100,
+      },
+      goalDistribution,
+      recentActivity: recentActivity.map((a) => ({
+        id: a.id,
+        actor: a.user?.name ? `${a.user.name.split(' ')[0]} (@${a.user.username})` : 'Student',
+        goalId: a.user?.profile?.currentGoalId || 'backend-developer',
+        text: a.text,
+        color: a.color,
+        createdAt: a.createdAt,
+      })),
+    }
+  })
+
+  res.setHeader('Cache-Control', 'private, no-cache')
+  res.json(
+    successResponse({
+      viewerRole: req.user?.role || 'STUDENT',
+      load,
+      infrastructure: {
+        database: 'Neon Serverless PostgreSQL (PgBouncer Pooled)',
+        distributedRateLimit: hasDistributedRateLimit,
+        aiMentor: mentorStatus,
+      },
+      metrics: dbMetrics,
+      timestamp: new Date().toISOString(),
+    })
+  )
 }))
 
 // ============================================

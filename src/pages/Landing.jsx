@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router-dom'
 import { useApp } from '../hooks/AppContext'
 import BrandLogo from '../components/BrandLogo'
+import LiveStudyPulse from '../components/LiveStudyPulse'
 
 const PILLARS = [
   { icon: 'route', tone: 'sp-pillar-doom', title: 'Know what to learn', desc: 'A forged, prerequisite-first path from your current level to the role you want.' },
@@ -40,6 +41,8 @@ export default function Landing() {
           <div className="sp-preview-footer"><span className="material-symbols-outlined">lightbulb</span><span><strong>Smart next step</strong><br />Finish the API exercise before moving on.</span></div>
         </div>
       </section>
+
+      <LiveStudyPulse variant="landing" />
 
       <section className="sp-home-section sp-timeline-section">
         <div className="sp-section-intro">

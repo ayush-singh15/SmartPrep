@@ -8,7 +8,13 @@ import { asyncHandler } from '../middleware/error-handler.js'
 import { validateBody } from '../middleware/validation.js'
 import { prisma } from '../lib/prisma.js'
 import { successResponse, createErrorResponse, ErrorCodes, HttpStatus } from '../lib/api-response.js'
-import { getMentorProviderStatus, runMentorAgent, StudentContext } from '../services/mentor-agent.js'
+import {
+  getMentorProviderStatus,
+  runMentorAgent,
+  streamMentorAgent,
+  runMockInterviewAgent,
+  StudentContext,
+} from '../services/mentor-agent.js'
 import { fetchCachedGoalDetail } from './goals.js'
 import { checkDistributedLimit } from '../lib/distributed-rate-limit.js'
 import { getOrCreateTrackProgress } from '../lib/progress-helper.js'
@@ -167,6 +173,175 @@ router.post('/kernel', validateBody(mentorQuerySchema), asyncHandler(async (req:
       mode: result.mode,
       suggestedPractice: result.suggestedPractice || null,
       timestamp: new Date().toISOString(),
+    })
+  )
+}))
+
+// ============================================
+// REAL-TIME STREAMING AI MENTOR (SSE)
+// ============================================
+
+router.post('/stream', validateBody(mentorQuerySchema), async (req: Request, res: Response) => {
+  if (!req.userId) {
+    res.status(HttpStatus.UNAUTHORIZED).json(
+      createErrorResponse(ErrorCodes.UNAUTHORIZED, 'Authentication required', HttpStatus.UNAUTHORIZED)
+    )
+    return
+  }
+
+  const { message, mode, hintFirst, language, history } = req.body
+  let student: StudentContext | null = null
+  try {
+    student = await buildStudentContext(req.userId)
+  } catch {
+    student = null
+  }
+
+  if (!student) {
+    res.status(HttpStatus.NOT_FOUND).json(
+      createErrorResponse(ErrorCodes.NOT_FOUND, 'Student context not found', HttpStatus.NOT_FOUND)
+    )
+    return
+  }
+
+  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8')
+  res.setHeader('Cache-Control', 'no-cache, no-transform')
+  res.setHeader('Connection', 'keep-alive')
+  res.setHeader('X-Accel-Buffering', 'no')
+  res.flushHeaders?.()
+
+  let closed = false
+  req.on('close', () => {
+    closed = true
+  })
+
+  const sendEvent = (payload: Record<string, unknown>) => {
+    if (closed) return
+    res.write(`data: ${JSON.stringify(payload)}\n\n`)
+  }
+
+  try {
+    const result = await streamMentorAgent(
+      { message, mode, hintFirst, language, history, student },
+      (delta) => sendEvent({ delta })
+    )
+
+    let interactionId: string | null = null
+    try {
+      const saved = await prisma.mentorInteraction.create({
+        data: {
+          userId: req.userId,
+          mode,
+          language,
+          prompt: sanitizeForStorage(message, 4000),
+          response: sanitizeForStorage(result.reply, 8000),
+          provider: result.provider,
+          model: result.model,
+        },
+        select: { id: true },
+      })
+      interactionId = saved.id
+    } catch {
+      // Non-blocking interaction logging
+    }
+
+    sendEvent({
+      done: true,
+      interactionId,
+      reply: result.reply,
+      provider: result.provider,
+      model: result.model,
+      mode: result.mode,
+      suggestedPractice: result.suggestedPractice || null,
+    })
+  } catch (err) {
+    console.warn('SSE mentor stream error:', err)
+    sendEvent({ error: 'Stream interrupted' })
+  } finally {
+    if (!closed) res.end()
+  }
+})
+
+// ============================================
+// AI MOCK INTERVIEW ROOM
+// ============================================
+
+const mockInterviewSchema = z.object({
+  action: z.enum(['start', 'respond', 'evaluate']),
+  roundType: z.enum(['dsa', 'system-design', 'cs-core']).default('dsa'),
+  difficulty: z.enum(['Easy', 'Medium', 'Hard']).default('Medium'),
+  language: z.enum(['JavaScript', 'Python', 'Java', 'C++', 'C']).optional().default('JavaScript'),
+  answer: z.string().max(6000).optional(),
+  history: z
+    .array(
+      z.object({
+        role: z.enum(['user', 'assistant']),
+        text: z.string().max(12000),
+      })
+    )
+    .max(16)
+    .optional()
+    .default([]),
+})
+
+router.post('/interview', validateBody(mockInterviewSchema), asyncHandler(async (req: Request, res: Response) => {
+  if (!req.userId) {
+    res.status(HttpStatus.UNAUTHORIZED).json(
+      createErrorResponse(ErrorCodes.UNAUTHORIZED, 'Authentication required', HttpStatus.UNAUTHORIZED)
+    )
+    return
+  }
+
+  const { action, roundType, difficulty, language, answer, history } = req.body
+  const student = await buildStudentContext(req.userId)
+  if (!student) {
+    res.status(HttpStatus.NOT_FOUND).json(
+      createErrorResponse(ErrorCodes.NOT_FOUND, 'Student context not found', HttpStatus.NOT_FOUND)
+    )
+    return
+  }
+
+  const result = await runMockInterviewAgent({
+    action,
+    roundType,
+    difficulty,
+    language,
+    answer,
+    history,
+    student,
+  })
+
+  let xpAwarded = 0
+  if (action === 'evaluate' && result.scorecard) {
+    xpAwarded = result.scorecard.overallScore >= 75 ? 60 : 35
+    await Promise.all([
+      prisma.gamification
+        .upsert({
+          where: { userId: req.userId },
+          update: { xp: { increment: xpAwarded } },
+          create: { userId: req.userId, xp: xpAwarded, solvedCount: 0, streak: 1, bestStreak: 1, badges: [] },
+        })
+        .catch(() => null),
+      prisma.activity
+        .create({
+          data: {
+            userId: req.userId,
+            text: `Completed ${difficulty} ${roundType.toUpperCase()} Mock Interview (${result.scorecard.overallScore}/100 · +${xpAwarded} XP)`,
+            time: 'Just now',
+            color: 'tertiary',
+          },
+        })
+        .catch(() => null),
+    ])
+  }
+
+  res.json(
+    successResponse({
+      reply: result.reply,
+      provider: result.provider,
+      model: result.model,
+      scorecard: result.scorecard || null,
+      xpAwarded,
     })
   )
 }))

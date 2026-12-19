@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useApp } from '../hooks/AppContext'
 import { sound } from '../utils/sound'
 import { triggerConfetti } from '../utils/confetti'
+import { emitXpToast } from '../utils/viewTransition'
 
 const STATUS_CONFIG = {
   completed: {
@@ -59,8 +60,12 @@ export default function RoadmapStage({ stage, index = 0, isLast }) {
 
   function handleToggleTopic(topic) {
     sound.playPop()
+    const wasMastered = isMastered(topic)
     if (ctxToggleTopic) {
       ctxToggleTopic(topic)
+    }
+    if (!wasMastered) {
+      emitXpToast(10, `Checkpoint: ${topic.slice(0, 26)}`)
     }
   }
 
@@ -69,6 +74,7 @@ export default function RoadmapStage({ stage, index = 0, isLast }) {
     setMarking(true)
     sound.playFanfare()
     triggerConfetti()
+    emitXpToast(60, `Stage ${stageNum} Unlocked!`)
 
     setTimeout(() => {
       completeStage(stage.id)
@@ -82,28 +88,42 @@ export default function RoadmapStage({ stage, index = 0, isLast }) {
 
   return (
     <div style={{ display: 'flex', gap: 14 }}>
-      {/* Timeline stem */}
+      {/* Timeline stem with GPU SVG Energy Beam */}
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', flexShrink: 0, width: 28 }}>
-        <div style={{
-          width: 28, height: 28, borderRadius: '50%',
-          backgroundColor: cfg.bg,
-          border: `2px solid ${cfg.border}`,
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          flexShrink: 0,
-          boxShadow: stage.status === 'current' ? '0 0 12px var(--primary-glow)' : 'none',
-          transition: 'all 0.2s',
-        }}>
+        <div
+          className={stage.status === 'current' ? 'sp-stage-node-active' : ''}
+          style={{
+            width: 28, height: 28, borderRadius: '50%',
+            backgroundColor: cfg.bg,
+            border: `2px solid ${cfg.border}`,
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            flexShrink: 0,
+            boxShadow: stage.status === 'current' ? '0 0 14px var(--primary-glow)' : 'none',
+            transition: 'transform 0.2s, border-color 0.2s',
+          }}
+        >
           <span className="material-symbols-outlined" style={{ fontSize: 16, color: cfg.iconColor }}>
             {cfg.icon}
           </span>
         </div>
         {!isLast && (
-          <div style={{
-            width: 2, flex: 1, minHeight: 24, marginTop: 4,
-            background: stage.status === 'completed'
-              ? 'linear-gradient(180deg, #10b981 0%, var(--border) 100%)'
-              : 'var(--border)',
-          }} />
+          <div style={{ width: 6, flex: 1, minHeight: 28, marginTop: 4, position: 'relative' }}>
+            <svg width="6" height="100%" preserveAspectRatio="none" style={{ display: 'block', height: '100%' }}>
+              <line x1="3" y1="0" x2="3" y2="100%" stroke="var(--border)" strokeWidth="2" />
+              {(stage.status === 'completed' || stage.status === 'current') && (
+                <line
+                  x1="3"
+                  y1="0"
+                  x2="3"
+                  y2="100%"
+                  stroke={stage.status === 'completed' ? '#10b981' : 'var(--primary)'}
+                  strokeWidth="2.5"
+                  strokeDasharray="8 8"
+                  className="sp-energy-beam"
+                />
+              )}
+            </svg>
+          </div>
         )}
       </div>
 
