@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import { useApp } from '../hooks/AppContext'
 import { sound } from '../utils/sound'
 import { triggerConfetti } from '../utils/confetti'
@@ -40,10 +41,15 @@ export default function StudySession({ onClose }) {
   const intervalRef = useRef(null)
 
   useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === 'Escape' && onClose) onClose()
+    }
+    window.addEventListener('keydown', onKey)
     return () => {
+      window.removeEventListener('keydown', onKey)
       focusAudio.stop()
     }
-  }, [])
+  }, [onClose])
 
   useEffect(() => {
     if (!running) return
@@ -104,9 +110,9 @@ export default function StudySession({ onClose }) {
   const circumference = 2 * Math.PI * 54
   const dashOffset = circumference * (1 - progress)
 
-  return (
+  return createPortal(
     <div style={{
-      position: 'fixed', inset: 0, zIndex: 100,
+      position: 'fixed', inset: 0, zIndex: 999,
       backgroundColor: 'rgba(5, 10, 18, 0.8)',
       backdropFilter: 'blur(8px)',
       display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -296,6 +302,7 @@ export default function StudySession({ onClose }) {
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body
   )
 }

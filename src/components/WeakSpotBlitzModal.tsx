@@ -1,4 +1,5 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useApp } from '../hooks/AppContext'
 import { sound } from '../utils/sound'
 import { triggerConfetti } from '../utils/confetti'
@@ -49,8 +50,16 @@ const QUESTION_BANK: FlashCard[] = [
 ]
 
 export default function WeakSpotBlitzModal({ onClose }: { onClose: () => void }) {
-  const { weakAreas, awardPracticeXp, practice } = useApp()
+  const { weakAreas, awardPracticeXp } = useApp()
   const touchStartX = useRef<number | null>(null)
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
 
   const deck = useMemo<FlashCard[]>(() => {
     const custom: FlashCard[] = (weakAreas || []).slice(0, 2).map((w) => ({
@@ -86,16 +95,28 @@ export default function WeakSpotBlitzModal({ onClose }: { onClose: () => void })
         sound.playFanfare()
         triggerConfetti()
         emitXpToast(40, 'Weak-Spot Blitz Cleared!')
-        awardPracticeXp(practice[0]?.id || 'blitz-daily')
+        awardPracticeXp(`blitz-${Date.now()}`)
       } else {
         setIdx((i) => i + 1)
       }
     }, 180)
   }
 
-  return (
+  function restartDeck() {
+    sound.playPop()
+    setIdx(0)
+    setFlipped(false)
+    setNailedCount(0)
+    setDone(false)
+    setSwipeDir(null)
+  }
+
+  return createPortal(
     <div
-      className="fixed inset-0 z-[130] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label="5-Minute Weak-Spot Blitz"
+      className="fixed inset-0 z-[999] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
       onClick={onClose}
     >
       <div
@@ -220,12 +241,18 @@ export default function WeakSpotBlitzModal({ onClose }: { onClose: () => void })
             <p className="text-xs text-[var(--on-surface-dim)] m-0">
               You recalled <strong>{nailedCount}/{deck.length}</strong> concepts cleanly. Daily active recall locks patterns into long-term memory.
             </p>
-            <button type="button" onClick={onClose} className="sp-btn-primary px-6 py-2.5 text-xs font-semibold mt-2">
-              Back to Workspace
-            </button>
+            <div className="flex items-center gap-2 mt-2">
+              <button type="button" onClick={restartDeck} className="sp-btn-secondary px-4 py-2.5 text-xs font-semibold cursor-pointer">
+                Replay Deck
+              </button>
+              <button type="button" onClick={onClose} className="sp-btn-primary px-6 py-2.5 text-xs font-semibold cursor-pointer">
+                Back to Workspace
+              </button>
+            </div>
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body
   )
 }

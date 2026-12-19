@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useApp } from '../hooks/AppContext'
 import { HERO_THEMES } from '../data/heroThemes'
 import { GOALS } from '../data/mockData'
@@ -7,6 +8,14 @@ import { sound } from '../utils/sound'
 export default function ReadinessCardModal({ onClose }: { onClose: () => void }) {
   const { profile, auth, progress, gamification, practice, heroTheme } = useApp()
   const [copied, setCopied] = useState(false)
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
 
   const hero = HERO_THEMES.find((h) => h.id === heroTheme) || HERO_THEMES[0]
   const goalId = progress?.goalId || profile?.currentGoalId || 'backend-developer'
@@ -99,9 +108,12 @@ export default function ReadinessCardModal({ onClose }: { onClose: () => void })
     setTimeout(() => setCopied(false), 1800)
   }
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-[130] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Developer Readiness Card"
+      className="fixed inset-0 z-[999] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
       onClick={onClose}
     >
       <div
@@ -189,6 +201,7 @@ export default function ReadinessCardModal({ onClose }: { onClose: () => void })
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   )
 }

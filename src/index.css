@@ -3232,7 +3232,7 @@ a {
 }
 
 .sp-page-enter {
-  animation: spPageEnter 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: spPageEnter 260ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 .sp-reveal {
