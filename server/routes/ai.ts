@@ -390,6 +390,175 @@ router.delete('/interactions', asyncHandler(async (req: Request, res: Response) 
 }))
 
 // ============================================
+// AI RESUME / PROJECT BULLET REVIEWER
+// ============================================
+
+const resumeReviewSchema = z.object({
+  resumeText: z.string().trim().min(20, 'Please paste at least 20 characters of resume or project text').max(8000),
+  targetRole: z.string().trim().min(2).max(120).optional().default('Software Engineer Intern'),
+  targetCompanyType: z.enum(['startup', 'faang', 'backend', 'campus']).optional().default('startup'),
+})
+
+router.post('/resume-review', validateBody(resumeReviewSchema), asyncHandler(async (req: Request, res: Response) => {
+  if (!req.userId) {
+    res.status(HttpStatus.UNAUTHORIZED).json(
+      createErrorResponse(ErrorCodes.UNAUTHORIZED, 'Authentication required', HttpStatus.UNAUTHORIZED)
+    )
+    return
+  }
+
+  const aiLimit = await checkDistributedLimit('ai', req.userId, 40, '1 h')
+  if (!aiLimit.success) {
+    res.status(HttpStatus.TOO_MANY_REQUESTS).json(
+      createErrorResponse(ErrorCodes.RATE_LIMITED, 'Hourly AI limit reached. Try again later.', HttpStatus.TOO_MANY_REQUESTS)
+    )
+    return
+  }
+
+  const { resumeText, targetRole, targetCompanyType } = req.body
+  const student = await buildStudentContext(req.userId)
+  if (!student) {
+    res.status(HttpStatus.NOT_FOUND).json(
+      createErrorResponse(ErrorCodes.NOT_FOUND, 'Student context not found', HttpStatus.NOT_FOUND)
+    )
+    return
+  }
+
+  const prompt = [
+    `You are a Senior Engineering Hiring Manager & ATS specialist reviewing a student's resume / project bullets for a **${targetRole}** role (${targetCompanyType} track).`,
+    `Return your review in clean Markdown with these exact sections:`,
+    `### ATS Verdict & Score`,
+    `Start with a single line: \`SCORE: <number 0-100>/100\`, then 2 concise sentences on overall impact.`,
+    `### Missing High-Value Keywords`,
+    `Give 5-8 comma-separated keywords as a bullet list that are missing for ${targetRole}.`,
+    `### Rewritten STAR Impact Bullets`,
+    `Rewrite 3-4 of their weakest bullets using strong action verbs + metrics + tech stack (Action -> Scale/Tech -> Measurable Result).`,
+    `### Top 3 Quick Fixes`,
+    `Numbered list of concrete edits they can make in 10 minutes.`,
+    `Do NOT use raw LaTeX dollar signs ($...$).`,
+    ``,
+    `Resume / Project Text:`,
+    sanitizeForStorage(resumeText, 6500),
+  ].join('\n')
+
+  const result = await runMentorAgent({
+    message: prompt,
+    mode: 'coach',
+    hintFirst: false,
+    language: 'JavaScript',
+    history: [],
+    student,
+  })
+
+  const scoreMatch = result.reply.match(/SCORE:\s*(\d{1,3})/i)
+  const atsScore = scoreMatch ? Math.max(0, Math.min(100, Number(scoreMatch[1]))) : 72
+
+  await Promise.all([
+    prisma.gamification
+      .upsert({
+        where: { userId: req.userId },
+        update: { xp: { increment: 25 } },
+        create: { userId: req.userId, xp: 25, solvedCount: 0, streak: 1, bestStreak: 1, badges: [] },
+      })
+      .catch(() => null),
+    prisma.activity
+      .create({
+        data: {
+          userId: req.userId,
+          text: `Reviewed resume for ${targetRole} (ATS ${atsScore}/100 · +25 XP)`,
+          time: 'Just now',
+          color: 'primary',
+        },
+      })
+      .catch(() => null),
+  ])
+
+  res.json(
+    successResponse({
+      atsScore,
+      reply: result.reply,
+      provider: result.provider,
+      model: result.model,
+      xpAwarded: 25,
+    })
+  )
+}))
+
+// ============================================
+// SMART CODE DIFF & OPTIMAL APPROACH COMPARISON
+// ============================================
+
+const compareCodeSchema = z.object({
+  problemTitle: z.string().trim().min(2).max(160).optional().default('DSA Problem'),
+  language: z.enum(['JavaScript', 'Python', 'Java', 'C++', 'C']).optional().default('JavaScript'),
+  userCode: z.string().trim().min(10, 'Paste at least 10 characters of code').max(8000),
+})
+
+router.post('/compare-code', validateBody(compareCodeSchema), asyncHandler(async (req: Request, res: Response) => {
+  if (!req.userId) {
+    res.status(HttpStatus.UNAUTHORIZED).json(
+      createErrorResponse(ErrorCodes.UNAUTHORIZED, 'Authentication required', HttpStatus.UNAUTHORIZED)
+    )
+    return
+  }
+
+  const aiLimit = await checkDistributedLimit('ai', req.userId, 40, '1 h')
+  if (!aiLimit.success) {
+    res.status(HttpStatus.TOO_MANY_REQUESTS).json(
+      createErrorResponse(ErrorCodes.RATE_LIMITED, 'Hourly AI limit reached. Try again later.', HttpStatus.TOO_MANY_REQUESTS)
+    )
+    return
+  }
+
+  const { problemTitle, language, userCode } = req.body
+  const student = await buildStudentContext(req.userId)
+  if (!student) {
+    res.status(HttpStatus.NOT_FOUND).json(
+      createErrorResponse(ErrorCodes.NOT_FOUND, 'Student context not found', HttpStatus.NOT_FOUND)
+    )
+    return
+  }
+
+  const prompt = [
+    `Analyze the student's **${language}** solution for **${problemTitle}** and compare it against the optimal interview approach.`,
+    `Structure your response strictly with these sections:`,
+    `### Complexity Delta`,
+    `Provide a Markdown table comparing \`Your Solution\` vs \`Optimal Approach\` with columns: Approach | Time | Space | Bottleneck.`,
+    `### Optimal ${language} Solution`,
+    `Return ONE clean fenced \`\`\`${language.toLowerCase()} code block with the optimal implementation.`,
+    `### Key Improvements`,
+    `List 3 concise bullets explaining what changed and why it matters for edge cases or performance.`,
+    `Do NOT use raw LaTeX dollar signs ($...$).`,
+    ``,
+    `Student Code:`,
+    '```',
+    sanitizeForStorage(userCode, 6000),
+    '```',
+  ].join('\n')
+
+  const result = await runMentorAgent({
+    message: prompt,
+    mode: 'dsa',
+    hintFirst: false,
+    language,
+    history: [],
+    student,
+  })
+
+  const codeMatch = result.reply.match(/```[a-zA-Z0-9+#-]*\n([\s\S]*?)```/)
+  const optimalCode = codeMatch ? codeMatch[1].trim() : ''
+
+  res.json(
+    successResponse({
+      reply: result.reply,
+      optimalCode,
+      provider: result.provider,
+      model: result.model,
+    })
+  )
+}))
+
+// ============================================
 // QUICK PROMPTS
 // ============================================
 

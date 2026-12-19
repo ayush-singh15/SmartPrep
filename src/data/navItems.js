@@ -5,6 +5,8 @@ export const NAV_ITEMS = [
   { path: '/goals',        icon: 'explore',           label: 'Career goals' },
   { path: '/practice',     icon: 'checklist',         label: 'Practice' },
   { path: '/interview',    icon: 'record_voice_over', label: 'Mock interview' },
+  { path: '/resume',       icon: 'description',       label: 'Resume AI' },
+  { path: '/algorithms',   icon: 'animation',         label: 'Algo playground' },
   { path: '/leaderboard',  icon: 'emoji_events',      label: 'Leaderboard' },
   { path: '/assistant',    icon: 'forum',             label: 'Study guide' },
   { path: '/admin',        icon: 'monitoring',        label: 'Live telemetry' },

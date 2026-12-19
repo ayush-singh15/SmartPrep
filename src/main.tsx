@@ -11,6 +11,13 @@ document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"][media="print"
   link.media = 'all'
 })
 
+// Register lightweight offline shell service worker in production
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {})
+  })
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>

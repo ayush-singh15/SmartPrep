@@ -9,6 +9,9 @@ import ConsistencyHeatmap from '../components/ConsistencyHeatmap'
 import LiveStudyPulse from '../components/LiveStudyPulse'
 import WeakSpotBlitzModal from '../components/WeakSpotBlitzModal'
 import ReadinessCardModal from '../components/ReadinessCardModal'
+import StudyRoomModal from '../components/StudyRoomModal'
+import WeeklyDigestModal from '../components/WeeklyDigestModal'
+import SpacedRepetitionCard from '../components/SpacedRepetitionCard'
 import AnimatedCounter from '../components/AnimatedCounter'
 import { BACKEND_ROADMAP, OTHER_ROADMAPS, WEAK_AREAS, GOALS } from '../data/mockData'
 import { HERO_THEMES } from '../data/heroThemes'
@@ -29,6 +32,8 @@ export default function Dashboard() {
   const [showQuiz, setShowQuiz] = useState(false)
   const [showBlitz, setShowBlitz] = useState(false)
   const [showCard, setShowCard] = useState(false)
+  const [showStudyRoom, setShowStudyRoom] = useState(false)
+  const [showDigest, setShowDigest] = useState(false)
   const [quoteIndex, setQuoteIndex] = useState(0)
   const activeHero = HERO_THEMES.find(h => h.id === heroTheme) || HERO_THEMES[0]
   const activeQuote = activeHero.quotes[quoteIndex % activeHero.quotes.length]
@@ -77,6 +82,8 @@ export default function Dashboard() {
       {showQuiz && <DiagnosticQuiz onClose={() => setShowQuiz(false)} />}
       {showBlitz && <WeakSpotBlitzModal onClose={() => setShowBlitz(false)} />}
       {showCard && <ReadinessCardModal onClose={() => setShowCard(false)} />}
+      {showStudyRoom && <StudyRoomModal onClose={() => setShowStudyRoom(false)} />}
+      {showDigest && <WeeklyDigestModal onClose={() => setShowDigest(false)} />}
 
       {/* Live Community Studying Pulse */}
       <LiveStudyPulse variant="compact" />
@@ -161,6 +168,28 @@ export default function Dashboard() {
             <span className="material-symbols-outlined text-[16px] text-[var(--primary)]">badge</span>
             <span>Share Readiness Card</span>
           </button>
+          <button
+            type="button"
+            onClick={() => {
+              sound.playPop()
+              setShowStudyRoom(true)
+            }}
+            className="sp-btn-secondary px-3 py-1.5 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <span className="material-symbols-outlined text-[16px] text-emerald-400">groups</span>
+            <span>Co-Study Room</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              sound.playPop()
+              setShowDigest(true)
+            }}
+            className="sp-btn-secondary px-3 py-1.5 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <span className="material-symbols-outlined text-[16px] text-sky-400">ac_unit</span>
+            <span>Weekly Digest & Freeze</span>
+          </button>
         </div>
 
         {/* Smartphone Edition Thumb Quick-Actions */}
@@ -230,6 +259,9 @@ export default function Dashboard() {
         attempts={attempts}
         streak={progress?.streak || gamification?.streak || 0}
       />
+
+      {/* ── 1C. SPACED REPETITION DUE TODAY QUEUE ── */}
+      <SpacedRepetitionCard />
 
       {/* ── 2. CURRENT STAGE / DIRECTIVE CARD ── */}
       {currentStageData ? (

@@ -787,6 +787,39 @@ class ApiClient {
     })
   }
 
+  async reviewResume(payload: {
+    resumeText: string
+    targetRole?: string
+    targetCompanyType?: 'startup' | 'faang' | 'backend' | 'campus'
+  }) {
+    return this.request<{
+      atsScore: number
+      reply: string
+      provider: string
+      model: string
+      xpAwarded: number
+    }>('/ai/resume-review', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }, true, 35000)
+  }
+
+  async compareCode(payload: {
+    problemTitle?: string
+    language: 'JavaScript' | 'Python' | 'Java' | 'C++' | 'C'
+    userCode: string
+  }) {
+    return this.request<{
+      reply: string
+      optimalCode: string
+      provider: string
+      model: string
+    }>('/ai/compare-code', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }, true, 35000)
+  }
+
   async getAIPrompts() {
     return this.request<{ prompts: string[] }>('/ai/prompts')
   }

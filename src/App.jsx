@@ -20,6 +20,8 @@ const loadLeaderboard = () => import('./pages/Leaderboard')
 const loadHowItWorks = () => import('./pages/HowItWorks')
 const loadProfile = () => import('./pages/Profile')
 const loadMockInterview = () => import('./pages/MockInterview')
+const loadResumeReviewer = () => import('./pages/ResumeReviewer')
+const loadAlgorithmPlayground = () => import('./pages/AlgorithmPlayground')
 const loadAdminDashboard = () => import('./pages/AdminDashboard')
 const loadLanding = () => import('./pages/Landing')
 const loadLogin = () => import('./pages/Login')
@@ -33,6 +35,8 @@ const Leaderboard = lazy(loadLeaderboard)
 const HowItWorks = lazy(loadHowItWorks)
 const Profile = lazy(loadProfile)
 const MockInterview = lazy(loadMockInterview)
+const ResumeReviewer = lazy(loadResumeReviewer)
+const AlgorithmPlayground = lazy(loadAlgorithmPlayground)
 const AdminDashboard = lazy(loadAdminDashboard)
 const Landing = lazy(loadLanding)
 const Login = lazy(loadLogin)
@@ -156,6 +160,8 @@ export default function App() {
               <Route path="/assistant" element={<Assistant />} />
               <Route path="/practice" element={<Practice />} />
               <Route path="/interview" element={<MockInterview />} />
+              <Route path="/resume" element={<ResumeReviewer />} />
+              <Route path="/algorithms" element={<AlgorithmPlayground />} />
               <Route path="/leaderboard" element={<Leaderboard />} />
               <Route path="/admin" element={<AdminDashboard />} />
               <Route path="/how-it-works" element={<HowItWorks />} />
