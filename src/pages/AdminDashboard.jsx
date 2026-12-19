@@ -1,15 +1,25 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { useApp } from '../hooks/AppContext'
+import { isAdminUser } from '../utils/admin'
 import { api } from '../services/api'
 import AnimatedCounter from '../components/AnimatedCounter'
 import { sound } from '../utils/sound'
 
 export default function AdminDashboard() {
+  const navigate = useNavigate()
+  const { user } = useApp()
+  const allowed = isAdminUser(user)
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
   const [autoRefresh, setAutoRefresh] = useState(true)
   const [error, setError] = useState(null)
 
   const fetchTelemetry = useCallback(async () => {
+    if (!allowed) {
+      setLoading(false)
+      return
+    }
     try {
       const res = await api.getSystemOverview()
       if (res?.success && res.data) {
@@ -43,6 +53,34 @@ export default function AdminDashboard() {
   const status = load.statusBreakdown || { ok2xx: 0, client4xx: 0, rateLimited429: 0, server5xx: 0 }
   const totalStatus = Math.max(1, status.ok2xx + status.client4xx + status.rateLimited429 + status.server5xx)
   const okRatePct = Math.round((status.ok2xx / totalStatus) * 100)
+
+  if (!allowed) {
+    return (
+      <div className="w-full py-12 flex items-center justify-center">
+        <div className="sp-card p-6 sm:p-8 max-w-md w-full text-center flex flex-col items-center gap-3 border border-[var(--border-bright)]">
+          <div className="w-14 h-14 rounded-2xl bg-[var(--error)]/15 border border-[var(--error)]/40 flex items-center justify-center text-[var(--error)]">
+            <span className="material-symbols-outlined text-[30px]">lock</span>
+          </div>
+          <div className="mono text-[11px] font-bold uppercase tracking-wider text-[var(--error)]">
+            403 · Owner Access Only
+          </div>
+          <h1 className="font-display text-xl font-bold text-[var(--on-surface)] m-0">
+            Admin Dashboard Restricted
+          </h1>
+          <p className="text-xs text-[var(--on-surface-dim)] m-0 leading-relaxed">
+            System load, throughput, and activity telemetry are restricted exclusively to the SmartPrep owner account.
+          </p>
+          <button
+            type="button"
+            onClick={() => navigate('/dashboard')}
+            className="sp-btn-primary px-5 py-2 text-xs font-semibold mt-2 cursor-pointer"
+          >
+            Return to My Week
+          </button>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="w-full flex flex-col gap-5">

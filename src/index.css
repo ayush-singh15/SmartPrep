@@ -4735,7 +4735,44 @@ html.sp-portal-vt::view-transition-new(root) {
 @media (prefers-reduced-motion: reduce) {
   .sp-energy-beam,
   .sp-stage-node-active,
-  .sp-xp-toast {
+  .sp-xp-toast,
+  .sp-code-token {
     animation: none !important;
   }
+}
+
+/* ── Subtle Coding Syntax Ambience inside Hero Themes ── */
+.sp-code-ambience {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 0;
+}
+
+@keyframes sp-code-drift {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+    opacity: 0.08;
+  }
+  50% {
+    transform: translate3d(0, -10px, 0);
+    opacity: 0.16;
+  }
+}
+
+.sp-code-token {
+  position: absolute;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--primary);
+  opacity: 0.1;
+  user-select: none;
+  white-space: nowrap;
+  animation: sp-code-drift 9s ease-in-out infinite;
+}
+
+.is-light .sp-code-token {
+  opacity: 0.09;
 }

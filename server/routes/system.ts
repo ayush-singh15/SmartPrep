@@ -80,10 +80,10 @@ router.post('/reset', requireRole('ADMIN'), validateBody(resetSchema), asyncHand
 }))
 
 // ============================================
-// LIVE SYSTEM & LOAD TELEMETRY OVERVIEW (authenticated workspace observability)
+// LIVE SYSTEM & LOAD TELEMETRY OVERVIEW (STRICT ADMIN ONLY)
 // ============================================
 
-router.get('/overview', asyncHandler(async (req: Request, res: Response) => {
+router.get('/overview', requireRole('ADMIN'), asyncHandler(async (req: Request, res: Response) => {
   const load = getLiveLoadSnapshot()
   const mentorStatus = getMentorProviderStatus()
 

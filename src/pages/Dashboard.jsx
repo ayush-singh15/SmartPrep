@@ -15,6 +15,7 @@ import SpacedRepetitionCard from '../components/SpacedRepetitionCard'
 import AnimatedCounter from '../components/AnimatedCounter'
 import { BACKEND_ROADMAP, OTHER_ROADMAPS, WEAK_AREAS, GOALS } from '../data/mockData'
 import { HERO_THEMES } from '../data/heroThemes'
+import { DEV_MEMES, HERO_DEV_MEMES } from '../data/devMemes'
 import { sound } from '../utils/sound'
 
 function getGreeting() {
@@ -35,8 +36,16 @@ export default function Dashboard() {
   const [showStudyRoom, setShowStudyRoom] = useState(false)
   const [showDigest, setShowDigest] = useState(false)
   const [quoteIndex, setQuoteIndex] = useState(0)
+  const [quoteMode, setQuoteMode] = useState('meme')
   const activeHero = HERO_THEMES.find(h => h.id === heroTheme) || HERO_THEMES[0]
-  const activeQuote = activeHero.quotes[quoteIndex % activeHero.quotes.length]
+  const heroMemes = HERO_DEV_MEMES[activeHero.id] || []
+  const memePick = DEV_MEMES[quoteIndex % DEV_MEMES.length]
+  const activeQuote =
+    quoteMode === 'meme'
+      ? (quoteIndex % 2 === 0 && heroMemes.length > 0
+          ? heroMemes[Math.floor(quoteIndex / 2) % heroMemes.length]
+          : `${memePick.line} ${memePick.punchline}`)
+      : activeHero.quotes[quoteIndex % activeHero.quotes.length]
 
   const goalId = progress?.goalId || 'backend-developer'
   const roadmap = getRoadmap()
@@ -220,35 +229,51 @@ export default function Dashboard() {
           </div>
         )}
 
-        {/* Hero Motivation Dialogue Strip */}
+        {/* Hero Coding / Meme Dialogue Strip */}
         <div className="mt-3.5 flex items-center justify-between gap-3 rounded-xl border border-[var(--border-bright)] bg-[var(--primary-bg)] px-3.5 py-2.5">
           <div className="flex items-center gap-2.5 min-w-0">
             <span
               className="w-7 h-7 rounded-lg shrink-0 flex items-center justify-center text-white shadow-sm"
               style={{ background: `linear-gradient(135deg, ${activeHero.primary}, ${activeHero.accent})` }}
             >
-              <span className="material-symbols-outlined text-[16px]">{activeHero.icon}</span>
+              <span className="material-symbols-outlined text-[16px]">{quoteMode === 'meme' ? 'terminal' : activeHero.icon}</span>
             </span>
             <div className="min-w-0">
-              <div className="mono text-[10px] font-bold uppercase tracking-wider text-[var(--primary)]">
-                {activeHero.name} · {activeHero.realm}
+              <div className="mono text-[10px] font-bold uppercase tracking-wider text-[var(--primary)] flex items-center gap-2 flex-wrap">
+                <span>{activeHero.name} · {quoteMode === 'meme' ? 'DEV_MEME.ts' : activeHero.realm}</span>
+                <span className="px-1.5 py-0.2 rounded bg-black/20 text-[var(--on-surface-dim)] font-semibold normal-case">
+                  ~$ git branch: main · bugs: 0 (known)
+                </span>
               </div>
-              <p className="text-xs sm:text-[13px] text-[var(--on-surface)] font-medium leading-snug">
-                “{activeQuote}”
+              <p className="text-xs sm:text-[13px] text-[var(--on-surface)] font-medium leading-snug mono sm:font-sans mt-0.5">
+                {quoteMode === 'meme' ? `// ${activeQuote}` : `“${activeQuote}”`}
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              sound.playPop()
-              setQuoteIndex(i => (i + 1) % activeHero.quotes.length)
-            }}
-            title="Next motivational line"
-            className="shrink-0 w-7 h-7 rounded-lg border border-[var(--border)] bg-[var(--surface-low)] hover:border-[var(--border-bright)] flex items-center justify-center text-[var(--on-surface-dim)] hover:text-[var(--primary)] transition-colors"
-          >
-            <span className="material-symbols-outlined text-[16px]">refresh</span>
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                sound.playPop()
+                setQuoteMode(m => (m === 'meme' ? 'hero' : 'meme'))
+              }}
+              title="Toggle Dev Meme / Hero Quote"
+              className="px-2 h-7 rounded-lg border border-[var(--border)] bg-[var(--surface-low)] hover:border-[var(--border-bright)] mono text-[10px] font-bold text-[var(--primary)] cursor-pointer transition-colors"
+            >
+              {quoteMode === 'meme' ? 'Meme' : 'Hero'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                sound.playPop()
+                setQuoteIndex(i => i + 1)
+              }}
+              title="Next line"
+              className="w-7 h-7 rounded-lg border border-[var(--border)] bg-[var(--surface-low)] hover:border-[var(--border-bright)] flex items-center justify-center text-[var(--on-surface-dim)] hover:text-[var(--primary)] cursor-pointer transition-colors"
+            >
+              <span className="material-symbols-outlined text-[16px]">refresh</span>
+            </button>
+          </div>
         </div>
       </div>
 

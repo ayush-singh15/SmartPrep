@@ -3,6 +3,7 @@ import { NAV_ITEMS } from '../data/navItems'
 import { useApp } from '../hooks/AppContext'
 import ProgressBar from './ProgressBar'
 import { sound } from '../utils/sound'
+import { isAdminUser } from '../utils/admin'
 
 // Desktop navigation sidebar (>= 1024px)
 export default function Sidebar() {
@@ -10,7 +11,8 @@ export default function Sidebar() {
   const navigate = useNavigate()
   const { progress, profile, user, logout, auth, setViewMode } = useApp()
   const displayName = user?.name || auth?.name || profile?.name || 'Student'
-  const items = [...NAV_ITEMS, { path: '/profile', icon: 'settings', label: 'Profile' }]
+  const canAccessAdmin = isAdminUser(user)
+  const items = [...NAV_ITEMS.filter((item) => item.path !== '/admin' || canAccessAdmin), { path: '/profile', icon: 'settings', label: 'Profile' }]
 
   return (
     <aside

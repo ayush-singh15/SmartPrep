@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useApp } from '../hooks/AppContext'
+import { isAdminUser } from '../utils/admin'
 import { api } from '../services/api'
 import AnimatedCounter from './AnimatedCounter'
 
@@ -31,6 +33,8 @@ const FALLBACK_FEED: PulseFeedItem[] = [
 
 export default function LiveStudyPulse({ variant = 'compact' }: { variant?: 'landing' | 'compact' }) {
   const navigate = useNavigate()
+  const { user } = useApp()
+  const canAccessAdmin = isAdminUser(user)
   const [pulse, setPulse] = useState<PulseData | null>(null)
   const [tickerIdx, setTickerIdx] = useState(0)
 
@@ -111,15 +115,17 @@ export default function LiveStudyPulse({ variant = 'compact' }: { variant?: 'lan
             <span className="material-symbols-outlined text-[14px] text-[var(--primary)]">emoji_events</span>
             <span>Campus Pulse</span>
           </button>
-          <button
-            type="button"
-            onClick={() => navigate('/admin')}
-            className="sp-btn-secondary px-2.5 py-1.5 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
-            title="Live System Load & Activity Telemetry"
-          >
-            <span className="material-symbols-outlined text-[14px] text-[var(--primary)]">monitoring</span>
-            <span>Live Load</span>
-          </button>
+          {canAccessAdmin && (
+            <button
+              type="button"
+              onClick={() => navigate('/admin')}
+              className="sp-btn-secondary px-2.5 py-1.5 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+              title="Owner System Load & Activity Telemetry"
+            >
+              <span className="material-symbols-outlined text-[14px] text-[var(--primary)]">monitoring</span>
+              <span>Live Load</span>
+            </button>
+          )}
         </div>
       </div>
     )
