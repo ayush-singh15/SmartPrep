@@ -46,7 +46,7 @@ export default function Goals() {
           <span className="sp-eyebrow">Choose your direction</span>
           <h1>One goal at a time.<br /><span>A plan you can trust.</span></h1>
           <p>Pick a curated tech career track, create a custom AI roadmap for any field (like Digital Marketing), or switch into University Exam Mode for AKTU, KU, DU &amp; custom colleges.</p>
-          <div className="flex items-center gap-2.5 flex-wrap mt-4">
+          <div className="sp-goals-actions flex items-center gap-2.5 flex-wrap mt-4">
             <button
               type="button"
               onClick={() => {
