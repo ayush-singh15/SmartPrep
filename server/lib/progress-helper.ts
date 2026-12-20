@@ -3,6 +3,7 @@
 // never destroys previously earned stage completions or mastered topics.
 
 import { prisma } from './prisma.js'
+import { resolveEffectiveRole } from './auth.js'
 
 export async function resolveActiveGoalId(userId: string, preferredGoalId?: string | null): Promise<string> {
   if (preferredGoalId) return preferredGoalId
@@ -133,6 +134,7 @@ export function formatUserWithActiveProgress<
 
   return {
     ...rest,
+    role: resolveEffectiveRole(user as any),
     progress: activeProgress,
     allTrackProgress: progresses,
   }

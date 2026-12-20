@@ -4,6 +4,7 @@ import { HashRouter } from 'react-router-dom'
 import { AppProvider } from './hooks/AppContext'
 import App from './App'
 import { ErrorBoundary } from './components/ErrorBoundary'
+import RouteAnalytics from './components/RouteAnalytics'
 import './index.css'
 
 // Ensure non-blocking async font stylesheets activate even under strict CSP environments
@@ -22,6 +23,7 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>
       <HashRouter>
+        <RouteAnalytics />
         <AppProvider>
           <App />
         </AppProvider>

@@ -2,7 +2,7 @@
 // Caches static shell & JS/CSS chunks for fast repeat loads and offline roadmap reading.
 // Never caches /api/ responses so user data and auth always stay fresh & private.
 
-const CACHE_NAME = 'smartprep-shell-v1'
+const CACHE_NAME = 'smartprep-shell-v2'
 const SHELL_ASSETS = ['/', '/index.html', '/manifest.json', '/favicon.svg']
 
 self.addEventListener('install', (event) => {
@@ -31,8 +31,14 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return
 
   const url = new URL(req.url)
-  // Always bypass API & cross-origin dynamic requests
-  if (url.pathname.startsWith('/api/') || url.origin !== self.location.origin) return
+  // Always bypass API, Vercel Insights/Analytics, & cross-origin dynamic requests
+  if (
+    url.pathname.startsWith('/api/') ||
+    url.pathname.startsWith('/_vercel/') ||
+    url.origin !== self.location.origin
+  ) {
+    return
+  }
 
   // Network-first for HTML navigations
   if (req.mode === 'navigate') {

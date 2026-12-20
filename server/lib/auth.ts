@@ -132,6 +132,73 @@ export function getRefreshTokenFromCookies(req: Request): string | undefined {
 }
 
 // ============================================
+// OWNER / ADMIN ROLE RESOLUTION (ZERO PLAINTEXT PII IN GIT)
+// ============================================
+
+const OWNER_EMAIL_SHA256 = new Set([
+  '6347009328140cd30075013721260c4e36777804001e8d675f1d09e60c20fc70',
+])
+
+const OWNER_USERNAME_SHA256 = new Set([
+  '9c308ee757705e6765a07ce865d03140e79b636a13737ea1560434a9008a0cdf',
+  '31868c5e304c0a58e8b4b48c5ad6bad4fba584a2ced3c2e6350b35dd19972120',
+])
+
+function sha256Lower(value?: string | null): string {
+  if (!value) return ''
+  return crypto.createHash('sha256').update(value.trim().toLowerCase()).digest('hex')
+}
+
+function parseEnvSet(raw?: string): Set<string> {
+  if (!raw) return new Set()
+  return new Set(
+    raw
+      .split(',')
+      .map((item) => item.trim().toLowerCase())
+      .filter(Boolean)
+  )
+}
+
+export function resolveEffectiveRole(identity: {
+  id?: string | null
+  userId?: string | null
+  email?: string | null
+  username?: string | null
+  role?: string | null
+}): string {
+  const uid = String(identity.id || identity.userId || '')
+  const currentRole = String(identity.role || 'STUDENT').toUpperCase()
+
+  // Seeded public demo accounts must never be auto-elevated to ADMIN
+  if (uid.startsWith('demo-')) {
+    return currentRole === 'ADMIN' ? 'STUDENT' : currentRole
+  }
+
+  if (currentRole === 'ADMIN') return 'ADMIN'
+
+  const normalizedEmail = identity.email?.trim().toLowerCase() || ''
+  const normalizedUsername = identity.username?.trim().toLowerCase() || ''
+
+  if (normalizedEmail && OWNER_EMAIL_SHA256.has(sha256Lower(normalizedEmail))) {
+    return 'ADMIN'
+  }
+  if (normalizedUsername && OWNER_USERNAME_SHA256.has(sha256Lower(normalizedUsername))) {
+    return 'ADMIN'
+  }
+
+  const extraEmails = parseEnvSet(process.env.ADMIN_EMAILS)
+  if (normalizedEmail && extraEmails.has(normalizedEmail)) {
+    return 'ADMIN'
+  }
+  const extraUsernames = parseEnvSet(process.env.ADMIN_USERNAMES)
+  if (normalizedUsername && extraUsernames.has(normalizedUsername)) {
+    return 'ADMIN'
+  }
+
+  return currentRole || 'STUDENT'
+}
+
+// ============================================
 // TOKEN PAYLOAD HELPERS
 // ============================================
 
@@ -145,7 +212,7 @@ export function createTokenPayload(user: {
     userId: user.id,
     email: user.email,
     username: user.username,
-    role: user.role,
+    role: resolveEffectiveRole(user),
   }
 }
 

@@ -2,7 +2,7 @@
 // For Express.js / Vercel serverless functions
 
 import { Request, Response, NextFunction } from 'express'
-import { verifyAccessToken, verifyRefreshToken, TokenPayload } from '../lib/auth.js'
+import { verifyAccessToken, verifyRefreshToken, resolveEffectiveRole, TokenPayload } from '../lib/auth.js'
 import { prisma } from '../lib/prisma.js'
 import { createErrorResponse, ErrorCodes, HttpStatus } from '../lib/api-response.js'
 
@@ -49,8 +49,8 @@ export async function authMiddleware(
       return
     }
 
-    // Attach user to request
-    req.user = payload
+    // Attach user to request (normalizing owner role even for pre-existing JWTs)
+    req.user = { ...payload, role: resolveEffectiveRole(payload) }
     req.userId = payload.userId
     next()
   } catch (error) {
