@@ -271,7 +271,7 @@ export const HERO_THEMES: HeroThemeMeta[] = [
   },
 ]
 
-export const DEFAULT_HERO_THEME: HeroThemeId = 'loki'
+export const DEFAULT_HERO_THEME: HeroThemeId = 'spiderman'
 
 export function isHeroThemeId(value: unknown): value is HeroThemeId {
   return typeof value === 'string' && HERO_THEMES.some((t) => t.id === value)
