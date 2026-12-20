@@ -103,6 +103,70 @@ export default function ExamRescueModal({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState('')
   const [plan, setPlan] = useState<any | null>(null)
   const [viewTab, setViewTab] = useState<'topics' | 'schedule'>('topics')
+  const [expandedKey, setExpandedKey] = useState<string | null>(null)
+  const [videoMap, setVideoMap] = useState<Record<string, any[]>>({})
+  const [loadingVideoKey, setLoadingVideoKey] = useState<string | null>(null)
+  const [doneKeys, setDoneKeys] = useState<Record<string, boolean>>(() => {
+    try {
+      return JSON.parse(localStorage.getItem('smartprep_rescue_done_v1') || '{}')
+    } catch {
+      return {}
+    }
+  })
+
+  async function toggleExpandTopic(key: string, subjectName: string, topicName: string) {
+    sound.playPop()
+    if (expandedKey === key) {
+      setExpandedKey(null)
+      return
+    }
+    setExpandedKey(key)
+    if (videoMap[key]) return
+    setLoadingVideoKey(key)
+    try {
+      const res = await api.findTopicVideos({
+        subject: subjectName,
+        topic: topicName,
+        university: university.trim() || 'AKTU',
+      })
+      if (res?.success && Array.isArray(res.data?.videos)) {
+        setVideoMap((prev) => ({ ...prev, [key]: res.data!.videos }))
+      }
+    } catch {
+      setVideoMap((prev) => ({
+        ...prev,
+        [key]: [
+          {
+            videoId: null,
+            title: `${topicName} — ${subjectName}`,
+            channelName: 'YouTube Search',
+            url: `https://www.youtube.com/results?search_query=${encodeURIComponent(`${topicName} ${subjectName} ${university} lecture`)}`,
+            durationMinutes: null,
+          },
+        ],
+      }))
+    } finally {
+      setLoadingVideoKey(null)
+    }
+  }
+
+  function toggleTopicDone(key: string, topicName: string) {
+    sound.playPop()
+    setDoneKeys((prev) => {
+      const nextVal = !prev[key]
+      const next = { ...prev, [key]: nextVal }
+      try {
+        localStorage.setItem('smartprep_rescue_done_v1', JSON.stringify(next))
+      } catch {
+        // ignore
+      }
+      if (nextVal) {
+        sound.playSuccess()
+        emitXpToast(10, `Completed: ${topicName.slice(0, 26)}`)
+      }
+      return next
+    })
+  }
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -520,54 +584,181 @@ export default function ExamRescueModal({ onClose }: { onClose: () => void }) {
             </div>
 
             {viewTab === 'topics' ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {plan.subjects.map((sp: any) => (
-                  <div key={sp.name} className="p-3.5 rounded-xl border border-[var(--border)] bg-[var(--surface-mid)]/70 flex flex-col gap-2">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <div className="text-xs sm:text-sm font-bold text-[var(--on-surface)]">{sp.name}</div>
-                        <div className="mono text-[10px] text-[var(--primary)]">
-                          {sp.allocatedHours}h · Target {sp.estimatedMarksCoverage}
+              <div className="grid grid-cols-1 gap-3">
+                {plan.subjects.map((sp: any) => {
+                  const topics: any[] = sp.mustDoTopics || []
+                  const doneCount = topics.filter((t, ti) => doneKeys[`${sp.name}::${ti}::${t.topic}`]).length
+                  const pct = topics.length ? Math.round((doneCount / topics.length) * 100) : 0
+                  return (
+                    <div key={sp.name} className="p-3.5 rounded-xl border border-[var(--border)] bg-[var(--surface-mid)]/70 flex flex-col gap-2.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <div className="text-xs sm:text-sm font-bold text-[var(--on-surface)]">{sp.name}</div>
+                            <span className="mono text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-400/35">
+                              {doneCount}/{topics.length} done ({pct}%)
+                            </span>
+                          </div>
+                          <div className="mono text-[10px] text-[var(--primary)] mt-0.5">
+                            {sp.allocatedHours}h budget · Target {sp.estimatedMarksCoverage}
+                          </div>
+                          <div className="h-1.5 rounded-full bg-black/30 overflow-hidden mt-1.5">
+                            <div className="h-full bg-emerald-400 transition-all duration-300" style={{ width: `${pct}%` }} />
+                          </div>
                         </div>
+                        {sp.recommendedPlaylist?.url && (
+                          <a
+                            href={sp.recommendedPlaylist.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="mono text-[10px] font-bold text-[var(--primary)] hover:underline shrink-0"
+                          >
+                            One-Shot ↗
+                          </a>
+                        )}
                       </div>
-                      {sp.recommendedPlaylist?.url && (
-                        <a
-                          href={sp.recommendedPlaylist.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="mono text-[10px] font-bold text-[var(--primary)] hover:underline shrink-0"
-                        >
-                          One-Shot ↗
-                        </a>
+
+                      <div className="text-[10.5px] font-bold text-emerald-400 uppercase tracking-wider">
+                        Must-Do High-Yield Topics (Tap any topic for exact YouTube lecture)
+                      </div>
+
+                      <div className="flex flex-col gap-1.5">
+                        {topics.map((t: any, ti: number) => {
+                          const key = `${sp.name}::${ti}::${t.topic}`
+                          const isOpen = expandedKey === key
+                          const isDone = Boolean(doneKeys[key])
+                          const vids = videoMap[key] || []
+                          const isLoadingVid = loadingVideoKey === key
+                          return (
+                            <div
+                              key={key}
+                              className={`rounded-xl border transition-colors ${
+                                isDone
+                                  ? 'border-emerald-400/40 bg-emerald-500/10'
+                                  : isOpen
+                                    ? 'border-[var(--border-bright)] bg-[var(--primary-bg)]/40'
+                                    : 'border-[var(--border)] bg-[var(--surface-low)]/75'
+                              }`}
+                            >
+                              <div className="flex items-center gap-2 p-2.5">
+                                <input
+                                  type="checkbox"
+                                  checked={isDone}
+                                  onChange={() => toggleTopicDone(key, t.topic)}
+                                  className="cursor-pointer shrink-0"
+                                  aria-label={`Mark ${t.topic} complete`}
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => toggleExpandTopic(key, sp.name, t.topic)}
+                                  className="flex-1 min-w-0 text-left flex items-center justify-between gap-2 bg-transparent border-0 p-0 cursor-pointer"
+                                >
+                                  <div className="min-w-0">
+                                    <div className={`text-xs font-semibold leading-snug ${isDone ? 'line-through text-[var(--on-surface-dim)]' : 'text-[var(--on-surface)]'}`}>
+                                      <span className="mono text-[10px] text-[var(--primary)] mr-1">{t.unit}:</span>
+                                      {t.topic}
+                                    </div>
+                                    <div className="mono text-[9.5px] text-[var(--on-surface-dim)] mt-0.5">
+                                      {t.questionType} · ~{t.expectedMarks} marks · {t.estMinutes}m
+                                    </div>
+                                  </div>
+                                  <span className="material-symbols-outlined text-[18px] text-[var(--primary)] shrink-0">
+                                    {isOpen ? 'expand_less' : 'expand_more'}
+                                  </span>
+                                </button>
+                              </div>
+
+                              {isOpen && (
+                                <div className="px-3 pb-3 pt-1 border-t border-[var(--border)]/60 flex flex-col gap-2">
+                                  {t.subTopics?.length > 0 && (
+                                    <div>
+                                      <div className="mono text-[9.5px] font-bold uppercase text-[var(--primary)] mb-1">
+                                        Sub-Topics to Cover:
+                                      </div>
+                                      <ul className="m-0 pl-4 text-[11px] text-[var(--on-surface)] flex flex-col gap-0.5">
+                                        {t.subTopics.map((st: string, si: number) => (
+                                          <li key={si}>{st}</li>
+                                        ))}
+                                      </ul>
+                                    </div>
+                                  )}
+
+                                  {t.examTip && (
+                                    <div className="text-[11px] text-amber-200 bg-amber-500/10 border border-amber-400/25 rounded-lg px-2.5 py-1.5">
+                                      <strong>Scoring Tip:</strong> {t.examTip}
+                                    </div>
+                                  )}
+
+                                  <div>
+                                    <div className="mono text-[9.5px] font-bold uppercase text-emerald-400 mb-1">
+                                      Exact YouTube Lecture:
+                                    </div>
+                                    {isLoadingVid ? (
+                                      <div className="text-[11px] text-[var(--on-surface-dim)] py-1">
+                                        Finding the best YouTube lecture for this topic...
+                                      </div>
+                                    ) : (
+                                      <div className="flex flex-col gap-1.5">
+                                        {vids.map((v: any, vi: number) => (
+                                          <a
+                                            key={vi}
+                                            href={v.url}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="p-2 rounded-lg border border-[var(--border-bright)]/50 bg-black/25 hover:border-[var(--primary)] flex items-center justify-between gap-2 no-underline"
+                                          >
+                                            <div className="min-w-0">
+                                              <div className="text-[11px] font-semibold text-[var(--on-surface)] truncate">
+                                                {v.title}
+                                              </div>
+                                              <div className="mono text-[9.5px] text-[var(--on-surface-dim)]">
+                                                {v.channelName}{v.durationMinutes ? ` · ${v.durationMinutes} min` : ''}
+                                              </div>
+                                            </div>
+                                            <span className="shrink-0 mono text-[10px] font-bold px-2.5 py-1 rounded-md bg-[var(--primary)] text-white inline-flex items-center gap-0.5">
+                                              <span>Watch</span>
+                                              <span className="material-symbols-outlined text-[12px]">open_in_new</span>
+                                            </span>
+                                          </a>
+                                        ))}
+                                      </div>
+                                    )}
+                                  </div>
+
+                                  <div className="flex justify-end pt-1">
+                                    <button
+                                      type="button"
+                                      onClick={() => toggleTopicDone(key, t.topic)}
+                                      className={`${isDone ? 'sp-btn-secondary' : 'sp-btn-primary'} px-3 py-1.5 text-[11px] font-semibold cursor-pointer inline-flex items-center gap-1`}
+                                    >
+                                      <span className="material-symbols-outlined text-[14px]">
+                                        {isDone ? 'undo' : 'check_circle'}
+                                      </span>
+                                      <span>{isDone ? 'Undo Complete' : 'Mark Topic Complete (+10 XP)'}</span>
+                                    </button>
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          )
+                        })}
+                      </div>
+
+                      {sp.skipForNow?.length > 0 && (
+                        <>
+                          <div className="text-[10.5px] font-bold text-rose-300 uppercase tracking-wider mt-1">
+                            Skip For Now (Low ROI)
+                          </div>
+                          <ul className="m-0 pl-4 text-[11px] text-[var(--on-surface-dim)] flex flex-col gap-0.5 line-through">
+                            {sp.skipForNow.map((sk: string, si: number) => (
+                              <li key={si}>{sk}</li>
+                            ))}
+                          </ul>
+                        </>
                       )}
                     </div>
-
-                    <div className="text-[10.5px] font-bold text-emerald-400 uppercase tracking-wider mt-1">
-                      Must-Do (High-Yield 20%)
-                    </div>
-                    <ul className="m-0 pl-4 text-[11px] text-[var(--on-surface)] flex flex-col gap-1">
-                      {(sp.mustDoTopics || []).map((t: any, ti: number) => (
-                        <li key={ti}>
-                          <strong>{t.unit}:</strong> {t.topic}{' '}
-                          <span className="mono text-[9.5px] text-amber-300">(~{t.expectedMarks}m)</span>
-                        </li>
-                      ))}
-                    </ul>
-
-                    {sp.skipForNow?.length > 0 && (
-                      <>
-                        <div className="text-[10.5px] font-bold text-rose-300 uppercase tracking-wider mt-1">
-                          Skip For Now (Low ROI)
-                        </div>
-                        <ul className="m-0 pl-4 text-[11px] text-[var(--on-surface-dim)] flex flex-col gap-0.5 line-through">
-                          {sp.skipForNow.map((sk: string, si: number) => (
-                            <li key={si}>{sk}</li>
-                          ))}
-                        </ul>
-                      </>
-                    )}
-                  </div>
-                ))}
+                  )
+                })}
               </div>
             ) : (
               <div className="flex flex-col gap-2">

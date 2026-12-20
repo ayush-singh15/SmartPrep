@@ -19,6 +19,8 @@ import {
   DailyPlanPayload,
 } from '../services/playlist-engine.js'
 import { generateExamRescuePlan } from '../services/exam-rescue.js'
+import { getOrLoadCached } from '../lib/runtime-cache.js'
+import { parseIsoDurationMinutes } from '../services/playlist-engine.js'
 import type { StudentContext } from '../services/mentor-agent.js'
 
 const router = Router()
@@ -653,6 +655,85 @@ router.post('/exam-rescue', validateBody(examRescueSchema), asyncHandler(async (
   })
 
   res.json(successResponse({ rescuePlan, saved: true, goal: created.goal, progress: created.progress, xpAwarded: 35 }))
+}))
+
+// ============================================
+// ON-DEMAND EXACT YOUTUBE LECTURE VIDEO FOR AN IMPORTANT TOPIC
+// ============================================
+
+const topicVideoSchema = z.object({
+  subject: z.string().trim().min(2).max(120),
+  topic: z.string().trim().min(2).max(140),
+  university: z.string().trim().max(80).optional().default('AKTU'),
+})
+
+router.post('/topic-video', validateBody(topicVideoSchema), asyncHandler(async (req: Request, res: Response) => {
+  const { subject, topic, university } = req.body
+  const cleanSubject = subject.replace(/\[BACKLOG\]/gi, '').trim()
+  const query = `${topic} ${cleanSubject} ${university} lecture`.replace(/\s+/g, ' ').trim()
+  const cacheKey = `yt:video:${query.toLowerCase().slice(0, 100)}`
+
+  const videoResult = await getOrLoadCached(cacheKey, 24 * 60 * 60 * 1000, async () => {
+    const apiKey = process.env.YOUTUBE_API_KEY
+    if (apiKey) {
+      try {
+        const searchRes = await fetch(
+          `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=2&videoEmbeddable=true&q=${encodeURIComponent(query)}&key=${encodeURIComponent(apiKey)}`,
+          { signal: AbortSignal.timeout(8000) }
+        )
+        if (searchRes.ok) {
+          const searchJson: any = await searchRes.json()
+          const videos = searchJson?.items || []
+          const ids = videos.map((v: any) => v?.id?.videoId).filter(Boolean)
+          const durMap = new Map<string, number>()
+
+          if (ids.length > 0) {
+            const detailRes = await fetch(
+              `https://www.googleapis.com/youtube/v3/videos?part=contentDetails&id=${encodeURIComponent(ids.join(','))}&key=${encodeURIComponent(apiKey)}`,
+              { signal: AbortSignal.timeout(8000) }
+            )
+            if (detailRes.ok) {
+              const detailJson: any = await detailRes.json()
+              for (const d of detailJson?.items || []) {
+                if (d?.id && d?.contentDetails?.duration) {
+                  durMap.set(d.id, parseIsoDurationMinutes(d.contentDetails.duration))
+                }
+              }
+            }
+          }
+
+          if (videos.length > 0) {
+            return videos.map((v: any) => {
+              const vid = v.id.videoId
+              return {
+                videoId: vid,
+                title: String(v.snippet?.title || topic).replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"'),
+                channelName: String(v.snippet?.channelTitle || 'YouTube'),
+                url: `https://www.youtube.com/watch?v=${vid}`,
+                durationMinutes: durMap.get(vid) || 15,
+                source: 'youtube-api' as const,
+              }
+            })
+          }
+        }
+      } catch {
+        // Fallback cleanly to direct YouTube search URL
+      }
+    }
+
+    return [
+      {
+        videoId: null,
+        title: `${topic} — ${cleanSubject} Lecture`,
+        channelName: 'YouTube Direct Search',
+        url: `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`,
+        durationMinutes: null,
+        source: 'search-fallback' as const,
+      },
+    ]
+  })
+
+  res.json(successResponse({ videos: videoResult }))
 }))
 
 // ============================================

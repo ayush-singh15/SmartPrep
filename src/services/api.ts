@@ -609,6 +609,22 @@ class ApiClient {
     }, true, 45000)
   }
 
+  async findTopicVideos(payload: { subject: string; topic: string; university?: string }) {
+    return this.request<{
+      videos: Array<{
+        videoId: string | null
+        title: string
+        channelName: string
+        url: string
+        durationMinutes: number | null
+        source: string
+      }>
+    }>('/custom-goals/topic-video', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }, true, 15000)
+  }
+
   // ============================================
   // ROADMAP
   // ============================================

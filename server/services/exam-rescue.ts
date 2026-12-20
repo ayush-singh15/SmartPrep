@@ -17,6 +17,8 @@ export interface RescueTopic {
   estMinutes: number
   expectedMarks: number
   questionType: '10-Mark PYQ' | '7-Mark Numerical' | '2-Mark Short'
+  subTopics?: string[]
+  examTip?: string
 }
 
 export interface RescueSubjectPlan {
@@ -149,9 +151,11 @@ export async function generateExamRescuePlan(params: {
         `You are an expert ${university} (${course}) semester exam strategist applying the **80/20 Pareto rule**.`,
         `The student has ONLY **${totalDays} days** (${dailyStudyHours}h/day) to score **${targetMarks}/70 marks** across these subjects:`,
         subjLines,
-        `For EACH subject, select the **top 4-5 ultra-high-yield topics** (frequently asked 10-mark PYQs, numericals, and 2-mark definitions) that fit within its time budget, AND list **2 low-ROI topics to SKIP for now**.`,
+        `For EACH subject, select the **top 4-5 ultra-specific, high-yield exam topics** (NEVER write vague phrases like "Unit 1-2 definitions" — write exact named topics like "Cayley-Hamilton Theorem", "Banker's Algorithm", "AVL Tree Rotations", "BCNF Normalization", "Hasse Diagrams & Lattices", "Booth's Multiplication Algorithm", etc.).`,
+        `Include 2-3 exact **subTopics** to learn inside each topic and 1 short **examTip**.`,
+        `Also list **2 low-ROI topics to SKIP for now**.`,
         `Return ONLY a valid JSON array (no markdown fences):`,
-        `[{"name":"<exact subject name>","coverage":"45-52 / 70","mustDoTopics":[{"topic":"...","unit":"Unit X","estMinutes":60,"expectedMarks":10,"questionType":"10-Mark PYQ"}],"skipForNow":["...","..."]}]`,
+        `[{"name":"<exact subject name>","coverage":"45-52 / 70","mustDoTopics":[{"topic":"<exact named topic>","unit":"Unit X","estMinutes":60,"expectedMarks":10,"questionType":"10-Mark PYQ","subTopics":["sub 1","sub 2","sub 3"],"examTip":"short scoring tip"}],"skipForNow":["...","..."]}]`,
         `Allowed questionType values: "10-Mark PYQ", "7-Mark Numerical", "2-Mark Short".`,
       ].join('\n')
 
@@ -181,6 +185,10 @@ export async function generateExamRescuePlan(params: {
                   t?.questionType === '7-Mark Numerical' || t?.questionType === '2-Mark Short'
                     ? t.questionType
                     : '10-Mark PYQ',
+                subTopics: Array.isArray(t?.subTopics)
+                  ? t.subTopics.slice(0, 4).map((st: any) => String(st).slice(0, 80))
+                  : [],
+                examTip: typeof t?.examTip === 'string' ? t.examTip.slice(0, 140) : undefined,
               })),
               skipForNow: Array.isArray(row?.skipForNow)
                 ? row.skipForNow.slice(0, 3).map((x: any) => String(x).slice(0, 90))
