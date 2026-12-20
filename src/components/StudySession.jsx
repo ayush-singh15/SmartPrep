@@ -1,6 +1,7 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { useApp } from '../hooks/AppContext'
+import { api } from '../services/api'
 import { sound } from '../utils/sound'
 import { triggerConfetti } from '../utils/confetti'
 import { focusAudio } from '../utils/focusAudio'
@@ -28,7 +29,7 @@ const QUOTES = [
 ]
 
 export default function StudySession({ onClose }) {
-  const { addStudySession } = useApp()
+  const { addStudySession, progress, goals, getRoadmap, toggleTopic, updateCustomGoalPlan } = useApp()
   const [preset, setPreset] = useState(PRESETS[0])
   const selectedMinutes = preset.minutes
   const totalSeconds = preset.runSeconds
@@ -37,8 +38,108 @@ export default function StudySession({ onClose }) {
   const [completed, setCompleted] = useState(false)
   const [zenMode, setZenMode] = useState(false)
   const [ambient, setAmbient] = useState('off')
+  const [markingTask, setMarkingTask] = useState(false)
   const [quoteIdx] = useState(() => Math.floor(Math.random() * QUOTES.length))
   const intervalRef = useRef(null)
+
+  // Compute the exact next task from where the student left off
+  const activeTask = useMemo(() => {
+    const goalId = progress?.goalId
+    const activeGoal = (goals || []).find((g) => g.id === goalId)
+    const plan = activeGoal?.dailyPlan
+
+    // 1. Playlist / Exam / 80-20 Rescue Daily Plan
+    if (plan && Array.isArray(plan.days) && plan.days.length > 0) {
+      const doneDays = new Set(plan.completedDays || [])
+      const doneLecs = new Set(plan.completedLectureIds || [])
+      for (const day of plan.days) {
+        if (doneDays.has(day.day)) continue
+        const nextLec = (day.lectures || []).find((l) => !doneLecs.has(l.videoId))
+        if (nextLec) {
+          const stageMatch = (activeGoal.stages || []).find((s) => s.title && day.unitOrStageTitle && s.title.includes(day.unitOrStageTitle.split(' ')[0]))
+          const skipNote = stageMatch?.todayDescription?.startsWith('Skip for now:')
+            ? stageMatch.todayDescription
+            : null
+          return {
+            kind: 'playlist-lecture',
+            goalId: activeGoal.id,
+            dayNumber: day.day,
+            videoId: nextLec.videoId,
+            badge: `DAY ${day.day} · ${day.unitOrStageTitle || activeGoal.title}`,
+            title: nextLec.title,
+            url: nextLec.url || null,
+            durationMinutes: nextLec.durationMinutes || 20,
+            skipNote,
+          }
+        }
+        return {
+          kind: 'playlist-day',
+          goalId: activeGoal.id,
+          dayNumber: day.day,
+          badge: `DAY ${day.day} · ${day.unitOrStageTitle || activeGoal.title}`,
+          title: day.practiceQuestions?.[0]?.title || `Complete Day ${day.day} revision & practice`,
+          url: plan.playlistUrl || null,
+          durationMinutes: day.practiceMinutes || 25,
+          skipNote: null,
+        }
+      }
+    }
+
+    // 2. Standard Career Track / Stage-Based Roadmap
+    const roadmap = getRoadmap ? getRoadmap() : []
+    const mastered = new Set(progress?.masteredTopics || [])
+    const completedStages = new Set(progress?.completedStages || [])
+    for (const stage of roadmap) {
+      if (completedStages.has(stage.id)) continue
+      const nextTopic = (stage.topics || []).find((t) => !mastered.has(t))
+      if (nextTopic) {
+        const resLink = Array.isArray(stage.resources) ? stage.resources.find((r) => r?.url)?.url || null : null
+        const skipNote = stage.todayDescription?.startsWith('Skip for now:') ? stage.todayDescription : null
+        return {
+          kind: 'stage-topic',
+          stageId: stage.id,
+          badge: `STAGE ${stage.stageNumber || stage.stage || 1} · ${stage.title}`,
+          title: nextTopic,
+          url: resLink,
+          durationMinutes: Math.max(15, Math.round((stage.estimatedMinutes || 60) / Math.max(1, (stage.topics || []).length))),
+          skipNote,
+        }
+      }
+    }
+    return null
+  }, [progress, goals, getRoadmap])
+
+  async function handleMarkTaskDone() {
+    if (!activeTask || markingTask) return
+    setMarkingTask(true)
+    sound.playSuccess()
+    try {
+      if (activeTask.kind === 'playlist-lecture') {
+        const res = await api.updateCustomGoalDayProgress(activeTask.goalId, {
+          toggleLectureId: activeTask.videoId,
+        })
+        if (res?.success && res.data?.dailyPlan) {
+          updateCustomGoalPlan(activeTask.goalId, res.data.dailyPlan, res.data.overallPercent)
+        }
+        emitXpToast(10, 'Lecture Completed → Next Up!')
+      } else if (activeTask.kind === 'playlist-day') {
+        const res = await api.updateCustomGoalDayProgress(activeTask.goalId, {
+          toggleCompleteDay: activeTask.dayNumber,
+        })
+        if (res?.success && res.data?.dailyPlan) {
+          updateCustomGoalPlan(activeTask.goalId, res.data.dailyPlan, res.data.overallPercent)
+        }
+        emitXpToast(15, `Day ${activeTask.dayNumber} Done → Next Day!`)
+      } else if (activeTask.kind === 'stage-topic') {
+        await toggleTopic(activeTask.title)
+        emitXpToast(10, 'Topic Mastered → Next Task!')
+      }
+    } catch {
+      // Keep session timer running smoothly even if network glitches
+    } finally {
+      setMarkingTask(false)
+    }
+  }
 
   useEffect(() => {
     const onKey = (e) => {
@@ -106,9 +207,9 @@ export default function StudySession({ onClose }) {
 
   const mm = String(Math.floor(secondsLeft / 60)).padStart(2, '0')
   const ss = String(secondsLeft % 60).padStart(2, '0')
-  const progress = 1 - secondsLeft / totalSeconds
+  const timerProgress = 1 - secondsLeft / totalSeconds
   const circumference = 2 * Math.PI * 54
-  const dashOffset = circumference * (1 - progress)
+  const dashOffset = circumference * (1 - timerProgress)
 
   return createPortal(
     <div style={{
@@ -169,20 +270,91 @@ export default function StudySession({ onClose }) {
           </div>
         </div>
 
-        {/* Motivational Quote */}
-        <div style={{
-          padding: '8px 12px', borderRadius: 8,
-          background: 'rgba(255, 255, 255, 0.03)',
-          border: '1px solid var(--border)',
-          textAlign: 'center'
-        }}>
-          <div style={{ fontSize: '0.8125rem', color: 'var(--on-surface-dim)', fontStyle: 'italic', lineHeight: 1.4 }}>
-            "{QUOTES[quoteIdx].text}"
+        {/* Guided Current Task (Where You Left Off) */}
+        {activeTask ? (
+          <div style={{
+            padding: '12px 13px',
+            borderRadius: 12,
+            background: 'var(--primary-bg)',
+            border: '1px solid var(--border-bright)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 7,
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+              <span className="mono" style={{ fontSize: '0.625rem', fontWeight: 700, color: 'var(--primary)', letterSpacing: '0.04em' }}>
+                {activeTask.badge}
+              </span>
+              <span className="mono" style={{ fontSize: '0.625rem', color: 'var(--on-surface-dim)', flexShrink: 0 }}>
+                ~{activeTask.durationMinutes}m
+              </span>
+            </div>
+            <div style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--on-surface)', lineHeight: 1.35 }}>
+              {activeTask.title}
+            </div>
+            {activeTask.skipNote && (
+              <div style={{ fontSize: '0.68rem', color: '#fda4af', lineHeight: 1.35 }}>
+                {activeTask.skipNote}
+              </div>
+            )}
+            <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap', marginTop: 2 }}>
+              {activeTask.url && (
+                <a
+                  href={activeTask.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="sp-btn-secondary"
+                  style={{
+                    padding: '6px 10px',
+                    fontSize: '0.72rem',
+                    fontWeight: 600,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 4,
+                    textDecoration: 'none',
+                  }}
+                >
+                  <span className="material-symbols-outlined" style={{ fontSize: 14, color: 'var(--primary)' }}>play_circle</span>
+                  <span>Watch Lecture</span>
+                </a>
+              )}
+              <button
+                type="button"
+                disabled={markingTask}
+                onClick={handleMarkTaskDone}
+                className="sp-btn-primary"
+                style={{
+                  flex: 1,
+                  padding: '6px 10px',
+                  fontSize: '0.72rem',
+                  fontWeight: 600,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 4,
+                  cursor: 'pointer',
+                }}
+              >
+                <span className="material-symbols-outlined" style={{ fontSize: 14 }}>check_circle</span>
+                <span>{markingTask ? 'Saving...' : 'Mark Done → Next Task'}</span>
+              </button>
+            </div>
           </div>
-          <div className="mono" style={{ fontSize: '0.6875rem', color: 'var(--primary)', marginTop: 4 }}>
-            — {QUOTES[quoteIdx].author}
+        ) : (
+          <div style={{
+            padding: '8px 12px', borderRadius: 8,
+            background: 'rgba(255, 255, 255, 0.03)',
+            border: '1px solid var(--border)',
+            textAlign: 'center'
+          }}>
+            <div style={{ fontSize: '0.8125rem', color: 'var(--on-surface-dim)', fontStyle: 'italic', lineHeight: 1.4 }}>
+              "{QUOTES[quoteIdx].text}"
+            </div>
+            <div className="mono" style={{ fontSize: '0.6875rem', color: 'var(--primary)', marginTop: 4 }}>
+              — {QUOTES[quoteIdx].author}
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Circular timer */}
         <div style={{ display: 'flex', justifyContent: 'center', position: 'relative', margin: '4px 0' }}>
