@@ -14,7 +14,7 @@ const GOALS_TTL_MS = 5 * 60 * 1000 // 5 minutes in warm instance memory
 export function fetchCachedGoalsCatalog() {
   return getOrLoadCached('goals:catalog', GOALS_TTL_MS, () =>
     prisma.goal.findMany({
-      where: { implemented: true },
+      where: { implemented: true, createdByUserId: null },
       orderBy: { order: 'asc' },
       include: {
         stages: {
@@ -53,12 +53,30 @@ export function fetchCachedGoalDetail(goalId: string) {
 // LIST ALL GOALS (Edge CDN + RAM Cached)
 // ============================================
 
-router.get('/', asyncHandler(async (_req: Request, res: Response) => {
-  const goals = await fetchCachedGoalsCatalog()
+router.get('/', asyncHandler(async (req: Request, res: Response) => {
+  const catalogGoals = await fetchCachedGoalsCatalog()
+
+  if (req.userId) {
+    const customGoals = await prisma.goal.findMany({
+      where: { createdByUserId: req.userId },
+      orderBy: { createdAt: 'desc' },
+      include: {
+        stages: {
+          orderBy: { stageNumber: 'asc' },
+        },
+        _count: {
+          select: { stages: true },
+        },
+      },
+    })
+    res.setHeader('Cache-Control', 'private, no-cache')
+    res.json(successResponse({ goals: [...customGoals, ...catalogGoals] }))
+    return
+  }
 
   res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400')
   res.setHeader('CDN-Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=86400')
-  res.json(successResponse({ goals }))
+  res.json(successResponse({ goals: catalogGoals }))
 }))
 
 // ============================================
@@ -67,9 +85,15 @@ router.get('/', asyncHandler(async (_req: Request, res: Response) => {
 
 router.get('/:goalId', asyncHandler(async (req: Request, res: Response) => {
   const { goalId } = req.params
+  const isPrivatePrefix = goalId.startsWith('custom-') || goalId.startsWith('exam-')
 
   const [goal, stageProgress] = await Promise.all([
-    fetchCachedGoalDetail(goalId),
+    isPrivatePrefix
+      ? prisma.goal.findUnique({
+          where: { id: goalId },
+          include: { stages: { orderBy: { stageNumber: 'asc' } } },
+        })
+      : fetchCachedGoalDetail(goalId),
     req.userId
       ? prisma.stageProgress.findMany({
           where: { userId: req.userId, stage: { goalId } },
@@ -78,7 +102,7 @@ router.get('/:goalId', asyncHandler(async (req: Request, res: Response) => {
       : Promise.resolve([]),
   ])
 
-  if (!goal) {
+  if (!goal || (goal.createdByUserId && goal.createdByUserId !== req.userId)) {
     res.status(404).json({ success: false, error: 'Goal not found' })
     return
   }

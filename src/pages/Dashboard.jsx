@@ -25,7 +25,7 @@ function getGreeting() {
 }
 
 export default function Dashboard() {
-  const { profile, user, auth, progress, getRoadmap, activity, practice, attempts, sessions, gamification, weakAreas: persistedWeakAreas, heroTheme, isSmartphoneMode } = useApp()
+  const { profile, user, auth, progress, goals, getRoadmap, activity, practice, attempts, sessions, gamification, weakAreas: persistedWeakAreas, heroTheme, isSmartphoneMode } = useApp()
   const firstName = (user?.name || auth?.name || profile?.name || 'Student').split(' ')[0]
   const navigate = useNavigate()
   const [showSession, setShowSession] = useState(false)
@@ -67,10 +67,11 @@ export default function Dashboard() {
       : (persistedWeakAreas && persistedWeakAreas.length > 0
           ? persistedWeakAreas.filter(w => !w.resolved)
           : WEAK_AREAS.filter(w => touched.includes(w.stageId)))
-  const trackLabel = (GOALS.find(g => g.id === goalId) || {}).subtitle || 'Engineering Stack'
+  const activeGoalMeta = (goals || []).find(g => g.id === goalId) || GOALS.find(g => g.id === goalId)
+  const trackLabel = activeGoalMeta?.subtitle || 'Engineering Stack'
 
   const weeklyPct = Math.round(((progress?.weeklyHours || 0) / (progress?.weeklyTarget || 8)) * 100)
-  const goalLabel = goalId.split('-').map(w => w[0].toUpperCase() + w.slice(1)).join(' ')
+  const goalLabel = activeGoalMeta?.title || goalId.split('-').map(w => w[0].toUpperCase() + w.slice(1)).join(' ')
   const completedCount = (progress?.completedStages || []).length
   const lastCompleted = roadmap.filter(s => (progress?.completedStages || []).includes(s.id)).pop()
   const openPractice = practice.filter(item => String(item.status || '').toUpperCase() !== 'DONE').slice(0, 3)
@@ -189,6 +190,17 @@ export default function Dashboard() {
           >
             <span className="material-symbols-outlined text-[16px] text-sky-400">ac_unit</span>
             <span>Weekly Digest & Freeze</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              sound.playPop()
+              navigate('/goals')
+            }}
+            className="sp-btn-secondary px-3 py-1.5 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <span className="material-symbols-outlined text-[16px] text-amber-400">school</span>
+            <span>Custom / Exam Goal</span>
           </button>
         </div>
 

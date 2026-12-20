@@ -33,6 +33,9 @@ interface AppContextValue {
   progress: Progress | null
   goals: Goal[]
   selectGoal: (goalId: string) => Promise<void>
+  registerCustomGoal: (goal: Goal, nextProgress: Progress) => void
+  updateCustomGoalPlan: (goalId: string, dailyPlan: any, overallPercent?: number) => void
+  removeCustomGoal: (goalId: string) => Promise<void>
   completeStage: (stageId: string) => Promise<void>
   toggleTopic: (topic: string) => Promise<void>
   getRoadmap: () => Stage[]
@@ -610,6 +613,62 @@ export function AppProvider({ children }: AppProviderProps) {
     }
   }, [goals, progress, profile, auth, user])
 
+  const registerCustomGoal = useCallback((goal: Goal, nextProgress: Progress) => {
+    setGoals(prev => {
+      const next = [goal, ...prev.filter(g => g.id !== goal.id)]
+      setItem('smartprep_goals' as any, next)
+      return next
+    })
+    setProgress(nextProgress)
+    setItem(STORAGE_KEYS.PROGRESS, nextProgress)
+    setProfile(prev => {
+      const next: Profile = { ...(prev || DEFAULT_PROFILE), currentGoalId: goal.id }
+      setItem(STORAGE_KEYS.PROFILE, next)
+      return next
+    })
+    const newActivity: Activity = {
+      id: Date.now().toString(),
+      userId: auth?.userId || '',
+      text: `Created ${goal.kind === 'UNIVERSITY_EXAM' ? 'Exam' : 'Custom'} Roadmap: ${goal.title}`,
+      time: 'Just now',
+      color: 'primary',
+      createdAt: new Date().toISOString(),
+    }
+    setActivity(prev => {
+      const next = [newActivity, ...prev].slice(0, 10)
+      setItem(STORAGE_KEYS.ACTIVITY, next)
+      return next
+    })
+  }, [auth])
+
+  const updateCustomGoalPlan = useCallback((goalId: string, dailyPlan: any, overallPercent?: number) => {
+    setGoals(prev => {
+      const next = prev.map(g => (g.id === goalId ? { ...g, dailyPlan } : g))
+      setItem('smartprep_goals' as any, next)
+      return next
+    })
+    if (typeof overallPercent === 'number') {
+      setProgress(prev => {
+        if (!prev || prev.goalId !== goalId) return prev
+        const next = { ...prev, overallPercent }
+        setItem(STORAGE_KEYS.PROGRESS, next)
+        return next
+      })
+    }
+  }, [])
+
+  const removeCustomGoal = useCallback(async (goalId: string) => {
+    await api.deleteCustomGoal(goalId)
+    setGoals(prev => {
+      const next = prev.filter(g => g.id !== goalId)
+      setItem('smartprep_goals' as any, next)
+      return next
+    })
+    if (progress?.goalId === goalId) {
+      await selectGoal('backend-developer')
+    }
+  }, [progress, selectGoal])
+
   const completeStage = useCallback(async (stageId: string) => {
     if (!progress || progress.completedStages?.includes(stageId)) return
 
@@ -1007,6 +1066,9 @@ export function AppProvider({ children }: AppProviderProps) {
     progress,
     goals,
     selectGoal,
+    registerCustomGoal,
+    updateCustomGoalPlan,
+    removeCustomGoal,
     completeStage,
     toggleTopic,
     getRoadmap,
@@ -1056,7 +1118,7 @@ export function AppProvider({ children }: AppProviderProps) {
     error,
   }), [
     auth, user, isAuthenticated, login, register, demoLogin, logout, refreshSession,
-    profile, updateProfile, progress, goals, selectGoal, completeStage, toggleTopic, getRoadmap,
+    profile, updateProfile, progress, goals, selectGoal, registerCustomGoal, updateCustomGoalPlan, removeCustomGoal, completeStage, toggleTopic, getRoadmap,
     sessions, activity, addStudySession,
     practice, attempts, addPracticeQuestion, togglePracticeQuestion, markPracticeSolved, removePracticeQuestion, recordPracticeAttempt, reviewSolution,
     gamification, awardPracticeXp, weakAreas,

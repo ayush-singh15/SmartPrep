@@ -34,7 +34,7 @@ router.get('/:goalId', asyncHandler(async (req: Request, res: Response) => {
     },
   })
 
-  if (!goal) {
+  if (!goal || (goal.createdByUserId && goal.createdByUserId !== req.userId)) {
     res.status(HttpStatus.NOT_FOUND).json(
       createErrorResponse(ErrorCodes.NOT_FOUND, 'Goal not found', HttpStatus.NOT_FOUND)
     )
@@ -85,6 +85,17 @@ router.get('/:goalId', asyncHandler(async (req: Request, res: Response) => {
 
   res.json(successResponse({
     goalId,
+    goalMeta: {
+      title: goal.title,
+      subtitle: goal.subtitle,
+      kind: goal.kind,
+      university: goal.university,
+      course: goal.course,
+      examDate: goal.examDate,
+      playlistUrl: goal.playlistUrl,
+      playlistTitle: goal.playlistTitle,
+      dailyPlan: goal.dailyPlan,
+    },
     stages,
     masteredTopics,
     currentStageId: progress?.currentStageId ?? (firstIncompleteIdx >= 0 ? goal.stages[firstIncompleteIdx]?.id : null),
@@ -107,7 +118,7 @@ router.post('/select-goal', validateBody(selectGoalSchema), asyncHandler(async (
   const { goalId } = req.body
 
   const goal = await prisma.goal.findUnique({ where: { id: goalId } })
-  if (!goal || !goal.implemented) {
+  if (!goal || !goal.implemented || (goal.createdByUserId && goal.createdByUserId !== req.userId)) {
     res.status(HttpStatus.NOT_FOUND).json(
       createErrorResponse(ErrorCodes.NOT_FOUND, 'Goal not found or not implemented', HttpStatus.NOT_FOUND)
     )

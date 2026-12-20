@@ -3,9 +3,15 @@ import { useApp } from '../hooks/AppContext'
 import { sound } from '../utils/sound'
 
 export default function GoalCard({ goal }) {
-  const { progress, selectGoal } = useApp()
+  const { progress, selectGoal, removeCustomGoal } = useApp()
   const navigate = useNavigate()
   const isActive = progress?.goalId === goal.id
+  const isCustom = Boolean(goal.createdByUserId || goal.kind === 'CUSTOM' || goal.kind === 'UNIVERSITY_EXAM')
+  const stageCount = goal.stagesCount ?? (Array.isArray(goal.stages) ? goal.stages.length : goal.stages) ?? 0
+  const difficultyLabel = goal.difficulty ? String(goal.difficulty).charAt(0).toUpperCase() + String(goal.difficulty).slice(1).toLowerCase() : 'Beginner'
+  const examDays = goal.examDate
+    ? Math.max(1, Math.ceil((new Date(goal.examDate).getTime() - Date.now()) / (24 * 60 * 60 * 1000)))
+    : null
 
   async function handleSelect() {
     sound.playPop()
@@ -43,11 +49,32 @@ export default function GoalCard({ goal }) {
               <h3 className="font-display text-[15px] font-bold text-[var(--on-surface)] truncate m-0">
                 {goal.title}
               </h3>
-              {isActive && (
-                <span className="shrink-0 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[var(--primary-bg)] text-[var(--primary)] border border-[var(--border-bright)]">
-                  Active
-                </span>
-              )}
+              <div className="flex items-center gap-1 shrink-0">
+                {isCustom && (
+                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-400/35">
+                    {goal.kind === 'UNIVERSITY_EXAM' ? 'Exam' : 'Custom'}
+                  </span>
+                )}
+                {isActive && (
+                  <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[var(--primary-bg)] text-[var(--primary)] border border-[var(--border-bright)]">
+                    Active
+                  </span>
+                )}
+                {isCustom && (
+                  <button
+                    type="button"
+                    title="Delete custom goal"
+                    onClick={async (e) => {
+                      e.stopPropagation()
+                      sound.playPop()
+                      await removeCustomGoal(goal.id).catch(() => {})
+                    }}
+                    className="w-6 h-6 rounded-md flex items-center justify-center text-[var(--on-surface-dim)] hover:text-[var(--error)] hover:bg-[var(--error-bg)] cursor-pointer border-0 bg-transparent"
+                  >
+                    <span className="material-symbols-outlined text-[15px]">delete</span>
+                  </button>
+                )}
+              </div>
             </div>
             <div className="text-xs text-[var(--on-surface-dim)] mt-0.5 truncate">
               {goal.subtitle}
@@ -67,11 +94,16 @@ export default function GoalCard({ goal }) {
             {goal.duration}
           </span>
           <span className="px-2 py-0.5 rounded-md bg-[var(--surface-mid)]/75 border border-[var(--border)]">
-            {goal.stages} stages
+            {stageCount} {goal.kind === 'UNIVERSITY_EXAM' ? 'units' : 'stages'}
           </span>
           <span className="px-2 py-0.5 rounded-md bg-[var(--surface-mid)]/75 border border-[var(--border)] font-medium text-[var(--on-surface)]">
-            {goal.difficulty}
+            {difficultyLabel}
           </span>
+          {examDays !== null && (
+            <span className="px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-400/35 font-semibold text-amber-300 mono">
+              {examDays}d to exam
+            </span>
+          )}
         </div>
       </div>
 

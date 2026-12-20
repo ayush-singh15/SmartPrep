@@ -20,6 +20,7 @@ import bootstrapRoutes from '../server/routes/bootstrap.js'
 import pulseRoutes from '../server/routes/pulse.js'
 import profileRoutes from '../server/routes/profile.js'
 import goalRoutes from '../server/routes/goals.js'
+import customGoalRoutes from '../server/routes/custom-goals.js'
 import roadmapRoutes from '../server/routes/roadmap.js'
 import progressRoutes from '../server/routes/progress.js'
 import practiceRoutes from '../server/routes/practice.js'
@@ -145,6 +146,7 @@ app.use('/api/pulse', pulseRoutes)
 app.use('/api/bootstrap', authMiddleware, bootstrapRoutes)
 app.use('/api/profile', authMiddleware, profileRoutes)
 app.use('/api/goals', optionalAuthMiddleware, goalRoutes)
+app.use('/api/custom-goals', authMiddleware, customGoalRoutes)
 app.use('/api/roadmap', authMiddleware, roadmapRoutes)
 app.use('/api/progress', authMiddleware, progressRoutes)
 app.use('/api/practice', authMiddleware, practiceRoutes)

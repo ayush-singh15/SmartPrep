@@ -78,6 +78,14 @@ export interface Goal {
   difficulty: string
   implemented: boolean
   stages?: Stage[]
+  createdByUserId?: string | null
+  kind?: 'CAREER' | 'CUSTOM' | 'UNIVERSITY_EXAM' | string
+  university?: string | null
+  course?: string | null
+  examDate?: string | null
+  playlistUrl?: string | null
+  playlistTitle?: string | null
+  dailyPlan?: any | null
 }
 
 export interface Stage {
@@ -469,6 +477,115 @@ class ApiClient {
 
   async getGoal(goalId: string) {
     return this.request<{ goal: Goal }>(`/goals/${goalId}`)
+  }
+
+  // ============================================
+  // CUSTOM GOALS, UNIVERSITY EXAM MODE & PLAYLIST ENGINE
+  // ============================================
+
+  async getUniversityPresets() {
+    return this.request<{
+      universities: any[]
+      templates: Array<{ title: string; subtitle: string; icon: string; difficulty: string }>
+      youtubeApiConfigured: boolean
+    }>('/custom-goals/universities')
+  }
+
+  async researchPlaylists(payload: {
+    title: string
+    kind: 'CUSTOM' | 'UNIVERSITY_EXAM'
+    university?: string
+    course?: string
+    examDate?: string | null
+    dailyStudyHours?: number
+  }) {
+    return this.request<{
+      playlists: Array<{
+        id: string
+        title: string
+        channelName: string
+        url: string
+        playlistId: string | null
+        videoCount: number
+        estimatedHours: number
+        style: string
+        bestFor: string
+        reasons: string[]
+        source: string
+      }>
+      youtubeApiConfigured: boolean
+    }>('/custom-goals/research-playlists', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }, true, 30000)
+  }
+
+  async inspectPlaylist(playlistUrl: string) {
+    return this.request<{
+      playlist: {
+        playlistId: string
+        playlistUrl: string
+        title: string
+        channelName: string
+        totalVideos: number
+        totalMinutes: number
+        estimatedHours: number
+        source: string
+        previewLectures: Array<{ index: number; videoId: string; title: string; url: string; durationMinutes: number }>
+      }
+    }>('/custom-goals/inspect-playlist', {
+      method: 'POST',
+      body: JSON.stringify({ playlistUrl }),
+    }, true, 20000)
+  }
+
+  async generateCustomGoal(payload: {
+    title: string
+    kind: 'CUSTOM' | 'UNIVERSITY_EXAM'
+    university?: string | null
+    course?: string | null
+    semester?: string | null
+    syllabusText?: string | null
+    examDate?: string | null
+    dailyStudyHours?: number
+    difficulty?: 'BEGINNER' | 'INTERMEDIATE' | 'ADVANCED'
+    playlistUrl?: string | null
+    playlistTitle?: string | null
+  }) {
+    return this.request<{
+      goal: Goal
+      progress: Progress
+      xpAwarded: number
+    }>('/custom-goals/generate', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }, true, 40000)
+  }
+
+  async updateCustomGoalDayProgress(
+    goalId: string,
+    payload: {
+      toggleLectureId?: string
+      markRevisionDay?: number
+      toggleCompleteDay?: number
+      actualMinutesSpent?: number
+    }
+  ) {
+    return this.request<{
+      goalId: string
+      dailyPlan: any
+      overallPercent: number
+      xpAwarded: number
+    }>(`/custom-goals/${goalId}/day-progress`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    })
+  }
+
+  async deleteCustomGoal(goalId: string) {
+    return this.request<{ deletedGoalId: string; fallbackGoalId: string }>(`/custom-goals/${goalId}`, {
+      method: 'DELETE',
+    })
   }
 
   // ============================================

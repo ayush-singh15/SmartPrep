@@ -1,0 +1,502 @@
+// SmartPrep Custom Goals, University Exam Mode & Playlist-Driven Roadmap Routes
+// Strictly user-scoped (createdByUserId === req.userId) so private plans never leak into the public catalog.
+
+import { Router, Request, Response } from 'express'
+import crypto from 'crypto'
+import { z } from 'zod'
+import { asyncHandler } from '../middleware/error-handler.js'
+import { validateBody } from '../middleware/validation.js'
+import { prisma } from '../lib/prisma.js'
+import { successResponse, createErrorResponse, ErrorCodes, HttpStatus } from '../lib/api-response.js'
+import { checkDistributedLimit } from '../lib/distributed-rate-limit.js'
+import { getOrCreateTrackProgress } from '../lib/progress-helper.js'
+import { UNIVERSITY_PRESETS, POPULAR_CUSTOM_TEMPLATES } from '../data/universities.js'
+import {
+  curatePlaylistsWithReasons,
+  fetchPlaylistMetadata,
+  generateCustomRoadmapAndDailyPlan,
+  parseYouTubePlaylistId,
+  DailyPlanPayload,
+} from '../services/playlist-engine.js'
+import type { StudentContext } from '../services/mentor-agent.js'
+
+const router = Router()
+
+const researchPlaylistsSchema = z.object({
+  title: z.string().trim().min(2, 'Goal or subject title is required').max(120),
+  kind: z.enum(['CUSTOM', 'UNIVERSITY_EXAM']).optional().default('CUSTOM'),
+  university: z.string().trim().max(100).optional(),
+  course: z.string().trim().max(100).optional(),
+  examDate: z.string().trim().max(40).optional().nullable(),
+  dailyStudyHours: z.coerce.number().min(0.5).max(12).optional().default(2),
+})
+
+const inspectPlaylistSchema = z.object({
+  playlistUrl: z.string().trim().min(8, 'Paste a valid YouTube playlist URL or ID').max(400),
+})
+
+const generateGoalSchema = z.object({
+  title: z.string().trim().min(2, 'Goal or subject title is required').max(120),
+  kind: z.enum(['CUSTOM', 'UNIVERSITY_EXAM']).optional().default('CUSTOM'),
+  university: z.string().trim().max(100).optional().nullable(),
+  course: z.string().trim().max(100).optional().nullable(),
+  semester: z.string().trim().max(40).optional().nullable(),
+  syllabusText: z.string().trim().max(4000).optional().nullable(),
+  examDate: z.string().trim().max(40).optional().nullable(),
+  dailyStudyHours: z.coerce.number().min(0.5).max(12).optional().default(2),
+  difficulty: z.enum(['BEGINNER', 'INTERMEDIATE', 'ADVANCED']).optional().default('BEGINNER'),
+  playlistUrl: z.string().trim().max(400).optional().nullable(),
+  playlistTitle: z.string().trim().max(160).optional().nullable(),
+})
+
+const dayProgressSchema = z.object({
+  toggleLectureId: z.string().trim().max(120).optional(),
+  markRevisionDay: z.coerce.number().int().min(1).max(180).optional(),
+  toggleCompleteDay: z.coerce.number().int().min(1).max(180).optional(),
+  actualMinutesSpent: z.coerce.number().min(5).max(600).optional(),
+})
+
+async function buildLightStudentContext(userId: string): Promise<StudentContext> {
+  const [progress, profile] = await Promise.all([
+    getOrCreateTrackProgress(userId),
+    prisma.profile.findUnique({ where: { userId } }),
+  ])
+  return {
+    goalId: progress?.goalId || profile?.currentGoalId || 'custom',
+    goalTitle: progress?.goal?.title || 'Custom Learning Plan',
+    currentStageTitle: null,
+    currentStageNumber: 1,
+    totalStages: 5,
+    currentTopics: [],
+    overallPercent: progress?.overallPercent || 0,
+    weeklyHours: Number(progress?.weeklyHours || 0),
+    weeklyTarget: Number(progress?.weeklyTarget || 8),
+    streak: progress?.streak || 0,
+    dailyMinutes: Math.round((Number(profile?.dailyStudyHours) || 2) * 60),
+    weakTopics: [],
+    openPracticeTitles: [],
+  }
+}
+
+// ============================================
+// GET UNIVERSITY PRESETS (AKTU, KU, DU) & POPULAR CUSTOM TEMPLATES
+// ============================================
+
+router.get('/universities', asyncHandler(async (_req: Request, res: Response) => {
+  res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=3600')
+  res.json(
+    successResponse({
+      universities: UNIVERSITY_PRESETS,
+      templates: POPULAR_CUSTOM_TEMPLATES,
+      youtubeApiConfigured: Boolean(process.env.YOUTUBE_API_KEY),
+    })
+  )
+}))
+
+// ============================================
+// RESEARCH TOP 2–3 VERIFIED PLAYLISTS WITH REASONS
+// ============================================
+
+router.post('/research-playlists', validateBody(researchPlaylistsSchema), asyncHandler(async (req: Request, res: Response) => {
+  if (!req.userId) {
+    res.status(HttpStatus.UNAUTHORIZED).json(
+      createErrorResponse(ErrorCodes.UNAUTHORIZED, 'Authentication required', HttpStatus.UNAUTHORIZED)
+    )
+    return
+  }
+
+  const aiLimit = await checkDistributedLimit('ai', req.userId, 40, '1 h')
+  if (!aiLimit.success) {
+    res.status(HttpStatus.TOO_MANY_REQUESTS).json(
+      createErrorResponse(ErrorCodes.RATE_LIMITED, 'Hourly AI limit reached. Try again later.', HttpStatus.TOO_MANY_REQUESTS)
+    )
+    return
+  }
+
+  const student = await buildLightStudentContext(req.userId)
+  const playlists = await curatePlaylistsWithReasons({
+    queryTitle: req.body.title,
+    kind: req.body.kind,
+    university: req.body.university,
+    course: req.body.course,
+    examDate: req.body.examDate || null,
+    dailyStudyHours: req.body.dailyStudyHours,
+    student,
+  })
+
+  res.json(
+    successResponse({
+      playlists,
+      youtubeApiConfigured: Boolean(process.env.YOUTUBE_API_KEY),
+    })
+  )
+}))
+
+// ============================================
+// INSPECT A USER-PASTED YOUTUBE PLAYLIST LINK
+// ============================================
+
+router.post('/inspect-playlist', validateBody(inspectPlaylistSchema), asyncHandler(async (req: Request, res: Response) => {
+  const { playlistUrl } = req.body
+  const playlistId = parseYouTubePlaylistId(playlistUrl)
+  if (!playlistId) {
+    res.status(HttpStatus.BAD_REQUEST).json(
+      createErrorResponse(ErrorCodes.VALIDATION_ERROR, 'Could not find a YouTube playlist ID (`?list=...`) in that URL.', HttpStatus.BAD_REQUEST)
+    )
+    return
+  }
+
+  const meta = await fetchPlaylistMetadata(playlistUrl)
+  if (!meta) {
+    res.status(HttpStatus.UNPROCESSABLE_ENTITY).json(
+      createErrorResponse(
+        ErrorCodes.NOT_FOUND,
+        'Could not fetch videos from that playlist right now (it may be private or restricted). You can still generate a custom syllabus roadmap without it.',
+        HttpStatus.UNPROCESSABLE_ENTITY
+      )
+    )
+    return
+  }
+
+  res.json(
+    successResponse({
+      playlist: {
+        ...meta,
+        estimatedHours: Math.round((meta.totalMinutes / 60) * 10) / 10,
+        previewLectures: meta.lectures.slice(0, 8),
+      },
+    })
+  )
+}))
+
+// ============================================
+// GENERATE & SAVE USER-SCOPED CUSTOM GOAL / UNIVERSITY EXAM ROADMAP
+// ============================================
+
+router.post('/generate', validateBody(generateGoalSchema), asyncHandler(async (req: Request, res: Response) => {
+  if (!req.userId) {
+    res.status(HttpStatus.UNAUTHORIZED).json(
+      createErrorResponse(ErrorCodes.UNAUTHORIZED, 'Authentication required', HttpStatus.UNAUTHORIZED)
+    )
+    return
+  }
+
+  const aiLimit = await checkDistributedLimit('ai', req.userId, 40, '1 h')
+  if (!aiLimit.success) {
+    res.status(HttpStatus.TOO_MANY_REQUESTS).json(
+      createErrorResponse(ErrorCodes.RATE_LIMITED, 'Hourly AI limit reached. Try again later.', HttpStatus.TOO_MANY_REQUESTS)
+    )
+    return
+  }
+
+  const {
+    title,
+    kind,
+    university,
+    course,
+    semester,
+    syllabusText,
+    examDate,
+    dailyStudyHours,
+    difficulty,
+    playlistUrl,
+  } = req.body
+
+  // Enforce reasonable per-user custom goal cap (20) to protect DB storage
+  const existingCustomCount = await prisma.goal.count({
+    where: { createdByUserId: req.userId },
+  })
+  if (existingCustomCount >= 20) {
+    res.status(HttpStatus.BAD_REQUEST).json(
+      createErrorResponse(
+        ErrorCodes.VALIDATION_ERROR,
+        'You have reached the limit of 20 custom goals. Delete an old custom goal before creating a new one.',
+        HttpStatus.BAD_REQUEST
+      )
+    )
+    return
+  }
+
+  const playlist = playlistUrl && parseYouTubePlaylistId(playlistUrl)
+    ? await fetchPlaylistMetadata(playlistUrl).catch(() => null)
+    : null
+
+  const student = await buildLightStudentContext(req.userId)
+  const { stages, dailyPlan } = await generateCustomRoadmapAndDailyPlan({
+    title,
+    kind,
+    university: university || null,
+    course: course || null,
+    semester: semester || null,
+    syllabusText: syllabusText || null,
+    examDate: examDate || null,
+    dailyStudyHours,
+    playlist,
+    student,
+  })
+
+  const suffix = crypto.randomBytes(5).toString('hex')
+  const goalId = kind === 'UNIVERSITY_EXAM' ? `exam-${suffix}` : `custom-${suffix}`
+  const displayTitle =
+    kind === 'UNIVERSITY_EXAM' && university
+      ? `${university.toUpperCase()} — ${title}`
+      : title
+  const subtitle =
+    kind === 'UNIVERSITY_EXAM'
+      ? [university?.toUpperCase(), course, semester].filter(Boolean).join(' · ') || 'University Exam Plan'
+      : `Custom AI Roadmap · ${dailyPlan.days.length} days`
+  const description = playlist
+    ? `Curated day-by-day plan from "${playlist.title}" (${playlist.lectures.length} lectures, ~${dailyPlan.totalHours}h) with matched practice and pre-day revision.`
+    : `Structured ${stages.length}-${kind === 'UNIVERSITY_EXAM' ? 'unit' : 'stage'} roadmap with daily watch, practice & active-recall revision schedule.`
+
+  const parsedExamDate = examDate ? new Date(examDate) : null
+  const validExamDate = parsedExamDate && Number.isFinite(parsedExamDate.getTime()) ? parsedExamDate : null
+
+  const created = await prisma.$transaction(async (tx) => {
+    const goal = await tx.goal.create({
+      data: {
+        id: goalId,
+        title: displayTitle.slice(0, 120),
+        subtitle: subtitle.slice(0, 140),
+        icon: kind === 'UNIVERSITY_EXAM' ? 'school' : 'auto_awesome',
+        description: description.slice(0, 320),
+        duration: `${dailyPlan.days.length} days`,
+        stagesCount: stages.length,
+        difficulty,
+        implemented: true,
+        order: 99,
+        createdByUserId: req.userId!,
+        kind,
+        university: university || null,
+        course: course || null,
+        examDate: validExamDate,
+        playlistUrl: playlist?.playlistUrl || (playlistUrl && /^https?:\/\//i.test(playlistUrl) ? playlistUrl : null),
+        playlistTitle: playlist?.title || req.body.playlistTitle || null,
+        dailyPlan: dailyPlan as any,
+        stages: {
+          create: stages.map((s) => ({
+            id: `${goalId}-stage-${s.stageNumber}`,
+            stageNumber: s.stageNumber,
+            code: s.code,
+            title: s.title,
+            subtitle: s.subtitle,
+            topics: s.topics,
+            resources: s.resources as any,
+            outcome: s.outcome,
+            todayFocus: s.todayFocus,
+            todayDescription: s.todayDescription,
+            estimatedMinutes: s.estimatedMinutes,
+            estimatedHours: s.estimatedHours,
+            order: s.stageNumber,
+          })),
+        },
+      },
+      include: {
+        stages: { orderBy: { stageNumber: 'asc' } },
+      },
+    })
+
+    const firstStageId = goal.stages[0]?.id || null
+    const progress = await tx.progress.upsert({
+      where: { userId_goalId: { userId: req.userId!, goalId: goal.id } },
+      update: {},
+      create: {
+        userId: req.userId!,
+        goalId: goal.id,
+        currentStageId: firstStageId,
+        completedStages: [],
+        overallPercent: 0,
+        weeklyHours: 0,
+        weeklyTarget: Math.max(4, Math.round(dailyStudyHours * 6)),
+        streak: student.streak || 0,
+        bestStreak: student.streak || 0,
+        masteredTopics: [],
+      },
+      include: { goal: true, currentStage: true },
+    })
+
+    await tx.profile.upsert({
+      where: { userId: req.userId! },
+      update: { currentGoalId: goal.id, dailyStudyHours: Math.max(1, Math.round(dailyStudyHours)) },
+      create: { userId: req.userId!, currentGoalId: goal.id, dailyStudyHours: Math.max(1, Math.round(dailyStudyHours)) },
+    })
+
+    await Promise.all([
+      tx.gamification.upsert({
+        where: { userId: req.userId! },
+        update: { xp: { increment: 30 } },
+        create: { userId: req.userId!, xp: 30, solvedCount: 0, streak: 1, bestStreak: 1, badges: [] },
+      }),
+      tx.activity.create({
+        data: {
+          userId: req.userId!,
+          text: `Created ${kind === 'UNIVERSITY_EXAM' ? 'Exam' : 'Custom'} Roadmap: ${displayTitle.slice(0, 56)} (+30 XP)`,
+          time: 'Just now',
+          color: 'primary',
+        },
+      }),
+    ])
+
+    return { goal, progress }
+  })
+
+  res.json(
+    successResponse({
+      goal: created.goal,
+      progress: created.progress,
+      xpAwarded: 30,
+    }, 'Custom roadmap generated')
+  )
+}))
+
+// ============================================
+// UPDATE DAILY PLAYLIST PROGRESS (Adaptive Pacing Telemetry)
+// ============================================
+
+router.patch('/:goalId/day-progress', validateBody(dayProgressSchema), asyncHandler(async (req: Request, res: Response) => {
+  if (!req.userId) {
+    res.status(HttpStatus.UNAUTHORIZED).json(
+      createErrorResponse(ErrorCodes.UNAUTHORIZED, 'Authentication required', HttpStatus.UNAUTHORIZED)
+    )
+    return
+  }
+
+  const { goalId } = req.params
+  const goal = await prisma.goal.findUnique({ where: { id: goalId } })
+  if (!goal || goal.createdByUserId !== req.userId) {
+    res.status(HttpStatus.NOT_FOUND).json(
+      createErrorResponse(ErrorCodes.NOT_FOUND, 'Custom goal not found', HttpStatus.NOT_FOUND)
+    )
+    return
+  }
+
+  const plan = (goal.dailyPlan || null) as DailyPlanPayload | null
+  if (!plan || !Array.isArray(plan.days)) {
+    res.status(HttpStatus.BAD_REQUEST).json(
+      createErrorResponse(ErrorCodes.VALIDATION_ERROR, 'This goal does not have a daily playlist plan', HttpStatus.BAD_REQUEST)
+    )
+    return
+  }
+
+  const completedLectures = new Set<string>(Array.isArray(plan.completedLectureIds) ? plan.completedLectureIds : [])
+  const completedDays = new Set<number>(Array.isArray(plan.completedDays) ? plan.completedDays : [])
+  const revisionCompletedDays = new Set<number>(Array.isArray(plan.revisionCompletedDays) ? plan.revisionCompletedDays : [])
+
+  let xpAwarded = 0
+  const { toggleLectureId, markRevisionDay, toggleCompleteDay, actualMinutesSpent } = req.body
+
+  if (toggleLectureId) {
+    if (completedLectures.has(toggleLectureId)) completedLectures.delete(toggleLectureId)
+    else completedLectures.add(toggleLectureId)
+  }
+
+  if (markRevisionDay) {
+    if (revisionCompletedDays.has(markRevisionDay)) revisionCompletedDays.delete(markRevisionDay)
+    else revisionCompletedDays.add(markRevisionDay)
+  }
+
+  let pacingFactor = Number(plan.userPacingFactor) || 1.0
+  if (toggleCompleteDay) {
+    if (completedDays.has(toggleCompleteDay)) {
+      completedDays.delete(toggleCompleteDay)
+    } else {
+      completedDays.add(toggleCompleteDay)
+      xpAwarded = 15
+      const dayObj = plan.days.find((d) => d.day === toggleCompleteDay)
+      if (dayObj) {
+        dayObj.lectures.forEach((l) => completedLectures.add(l.videoId))
+        if (actualMinutesSpent) {
+          const planned = Math.max(20, dayObj.watchMinutes + dayObj.practiceMinutes + dayObj.revisionMinutes)
+          const ratio = Math.max(0.5, Math.min(2.0, actualMinutesSpent / planned))
+          pacingFactor = Math.round((0.7 * pacingFactor + 0.3 * ratio) * 100) / 100
+        }
+      }
+    }
+  }
+
+  const updatedPlan: DailyPlanPayload = {
+    ...plan,
+    userPacingFactor: pacingFactor,
+    completedLectureIds: Array.from(completedLectures),
+    completedDays: Array.from(completedDays).sort((a, b) => a - b),
+    revisionCompletedDays: Array.from(revisionCompletedDays).sort((a, b) => a - b),
+  }
+
+  const overallPercent = plan.days.length > 0
+    ? Math.min(100, Math.round((updatedPlan.completedDays.length / plan.days.length) * 100))
+    : 0
+
+  await prisma.$transaction(async (tx) => {
+    await tx.goal.update({
+      where: { id: goalId },
+      data: { dailyPlan: updatedPlan as any },
+    })
+
+    await tx.progress.updateMany({
+      where: { userId: req.userId!, goalId },
+      data: { overallPercent, lastActivityAt: new Date() },
+    })
+
+    if (xpAwarded > 0) {
+      await tx.gamification.upsert({
+        where: { userId: req.userId! },
+        update: { xp: { increment: xpAwarded } },
+        create: { userId: req.userId!, xp: xpAwarded, solvedCount: 0, streak: 1, bestStreak: 1, badges: [] },
+      })
+      await tx.activity.create({
+        data: {
+          userId: req.userId!,
+          text: `Completed Day ${toggleCompleteDay} of ${goal.title.slice(0, 44)} (+${xpAwarded} XP)`,
+          time: 'Just now',
+          color: 'tertiary',
+        },
+      })
+    }
+  })
+
+  res.json(
+    successResponse({
+      goalId,
+      dailyPlan: updatedPlan,
+      overallPercent,
+      xpAwarded,
+    })
+  )
+}))
+
+// ============================================
+// DELETE USER-OWNED CUSTOM GOAL
+// ============================================
+
+router.delete('/:goalId', asyncHandler(async (req: Request, res: Response) => {
+  if (!req.userId) {
+    res.status(HttpStatus.UNAUTHORIZED).json(
+      createErrorResponse(ErrorCodes.UNAUTHORIZED, 'Authentication required', HttpStatus.UNAUTHORIZED)
+    )
+    return
+  }
+
+  const { goalId } = req.params
+  const goal = await prisma.goal.findUnique({ where: { id: goalId } })
+  if (!goal || goal.createdByUserId !== req.userId) {
+    res.status(HttpStatus.NOT_FOUND).json(
+      createErrorResponse(ErrorCodes.NOT_FOUND, 'Custom goal not found', HttpStatus.NOT_FOUND)
+    )
+    return
+  }
+
+  await prisma.$transaction(async (tx) => {
+    await tx.goal.delete({ where: { id: goalId } })
+    const profile = await tx.profile.findUnique({ where: { userId: req.userId! } })
+    if (profile?.currentGoalId === goalId) {
+      await tx.profile.update({
+        where: { userId: req.userId! },
+        data: { currentGoalId: 'backend-developer' },
+      })
+    }
+  })
+
+  res.json(successResponse({ deletedGoalId: goalId, fallbackGoalId: 'backend-developer' }, 'Custom goal deleted'))
+}))
+
+export default router

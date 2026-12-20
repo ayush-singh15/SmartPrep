@@ -41,6 +41,7 @@ model User {
   diagnosticAttempts DiagnosticAttempt[]
   codeExecutions     CodeExecution[]
   mentorInteractions MentorInteraction[]
+  customGoals        Goal[]              @relation("UserCustomGoals")
 
   @@index([email])
   @@index([username])
@@ -118,22 +119,33 @@ model Profile {
 // ============================================
 
 model Goal {
-  id          String   @id
-  title       String
-  subtitle    String
-  icon        String
-  description String
-  duration    String
-  stagesCount Int
-  difficulty  Difficulty
-  implemented Boolean  @default(true)
-  order       Int      @default(0)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id              String     @id
+  title           String
+  subtitle        String
+  icon            String
+  description     String
+  duration        String
+  stagesCount     Int
+  difficulty      Difficulty
+  implemented     Boolean    @default(true)
+  order           Int        @default(0)
+  createdByUserId String?
+  createdByUser   User?      @relation("UserCustomGoals", fields: [createdByUserId], references: [id], onDelete: Cascade)
+  kind            String     @default("CAREER")
+  university      String?
+  course          String?
+  examDate        DateTime?
+  playlistUrl     String?
+  playlistTitle   String?
+  dailyPlan       Json?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
 
   // Relations
-  stages      Stage[]
-  progress    Progress[]
+  stages          Stage[]
+  progress        Progress[]
+
+  @@index([createdByUserId])
 }
 
 enum Difficulty {

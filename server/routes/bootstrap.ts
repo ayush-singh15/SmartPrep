@@ -24,8 +24,20 @@ router.get('/', asyncHandler(async (req: Request, res: Response) => {
   const weekAgo = new Date()
   weekAgo.setDate(weekAgo.getDate() - 7)
 
-  const [goals, user, activity, sessions, weakAreas, practice, attempts] = await Promise.all([
+  const [catalogGoals, customGoals, user, activity, sessions, weakAreas, practice, attempts] = await Promise.all([
     fetchCachedGoalsCatalog(),
+    prisma.goal.findMany({
+      where: { createdByUserId: userId },
+      orderBy: { createdAt: 'desc' },
+      include: {
+        stages: {
+          orderBy: { stageNumber: 'asc' },
+        },
+        _count: {
+          select: { stages: true },
+        },
+      },
+    }),
     prisma.user.findUnique({
       where: { id: userId },
       include: {
@@ -101,7 +113,7 @@ router.get('/', asyncHandler(async (req: Request, res: Response) => {
   res.setHeader('Cache-Control', 'private, no-cache')
   res.json(
     successResponse({
-      goals,
+      goals: [...customGoals, ...catalogGoals],
       user: formattedUser,
       progress: activeProgress ? { ...activeProgress, weeklyHours: effectiveWeeklyHours } : null,
       allTrackProgress: user.progresses,
