@@ -3843,6 +3843,47 @@ html, body {
   overflow-x: clip;
   padding-bottom: 108px !important;
 }
+:root[data-effective-view="mobile"] .sp-home {
+  padding: 16px 14px 48px !important;
+}
+:root[data-effective-view="mobile"] .sp-home-hero,
+:root[data-effective-view="mobile"] .sp-pillar-grid,
+:root[data-effective-view="mobile"] .sp-home-split {
+  grid-template-columns: minmax(0, 1fr) !important;
+  gap: 24px !important;
+  padding: 20px 0 36px !important;
+}
+:root[data-effective-view="mobile"] .sp-home h1 {
+  font-size: 2.25rem !important;
+  line-height: 1.06 !important;
+  letter-spacing: -0.04em !important;
+  margin: 12px 0 12px !important;
+}
+:root[data-effective-view="mobile"] .sp-home-lede {
+  font-size: 0.92rem !important;
+  line-height: 1.55 !important;
+  max-width: 100% !important;
+}
+:root[data-effective-view="mobile"] .sp-home-actions {
+  flex-direction: column !important;
+  width: 100% !important;
+  margin-top: 20px !important;
+}
+:root[data-effective-view="mobile"] .sp-home-actions button {
+  width: 100% !important;
+  justify-content: center !important;
+}
+:root[data-effective-view="mobile"] .sp-home-preview {
+  max-width: 100% !important;
+  width: 100% !important;
+  transform: none !important;
+  animation: none !important;
+  padding: 16px !important;
+}
+:root[data-effective-view="mobile"] .sp-home h2 {
+  font-size: 1.65rem !important;
+  line-height: 1.12 !important;
+}
 :root[data-effective-view="mobile"] .sp-goals-header {
   padding: 6px 0 16px !important;
   gap: 14px !important;

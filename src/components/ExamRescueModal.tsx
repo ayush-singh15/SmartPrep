@@ -7,26 +7,97 @@ import { sound } from '../utils/sound'
 import { triggerConfetti } from '../utils/confetti'
 import { emitXpToast } from '../utils/viewTransition'
 
-const DEFAULT_SUBJECTS: Array<{ name: string; priority: 'weak' | 'medium' | 'strong' }> = [
-  { name: 'Operating Systems', priority: 'weak' },
-  { name: 'DBMS', priority: 'medium' },
-  { name: 'Computer Networks', priority: 'medium' },
-  { name: 'Data Structures & Algorithms', priority: 'weak' },
-  { name: 'Theory of Automata (TAFL)', priority: 'medium' },
-  { name: 'Software Engineering', priority: 'strong' },
+type Priority = 'weak' | 'medium' | 'strong'
+
+interface SubjectEntry {
+  name: string
+  priority: Priority
+  isBacklog?: boolean
+}
+
+const SEMESTER_PRESETS: Record<string, SubjectEntry[]> = {
+  'Sem 1': [
+    { name: 'Engineering Mathematics I (M1)', priority: 'weak' },
+    { name: 'Engineering Physics', priority: 'medium' },
+    { name: 'Programming for Problem Solving (C)', priority: 'medium' },
+    { name: 'Basic Electrical Engineering', priority: 'weak' },
+    { name: 'Environment & Ecology', priority: 'strong' },
+  ],
+  'Sem 2': [
+    { name: 'Engineering Mathematics II (M2)', priority: 'weak' },
+    { name: 'Engineering Chemistry', priority: 'medium' },
+    { name: 'Fundamentals of Electronics', priority: 'medium' },
+    { name: 'Fundamentals of Mechanical Engg', priority: 'medium' },
+    { name: 'Soft Skills', priority: 'strong' },
+  ],
+  'Sem 3': [
+    { name: 'Mathematics IV (M4)', priority: 'weak' },
+    { name: 'Discrete Structures & Theory of Logic (DSTL)', priority: 'weak' },
+    { name: 'Computer Organization & Architecture (COA)', priority: 'medium' },
+    { name: 'Python Programming', priority: 'medium' },
+    { name: 'Technical Communication (TC)', priority: 'strong' },
+    { name: 'Data Structures (DS)', priority: 'weak' },
+  ],
+  'Sem 4': [
+    { name: 'Operating Systems (OS)', priority: 'weak' },
+    { name: 'Theory of Automata & Formal Languages (TAFL)', priority: 'weak' },
+    { name: 'Microprocessor', priority: 'medium' },
+    { name: 'Universal Human Values (UHV)', priority: 'strong' },
+    { name: 'Sensor & Instrumentation', priority: 'medium' },
+  ],
+  'Sem 5': [
+    { name: 'Database Management System (DBMS)', priority: 'medium' },
+    { name: 'Compiler Design', priority: 'weak' },
+    { name: 'Design & Analysis of Algorithms (DAA)', priority: 'weak' },
+    { name: 'Web Technology', priority: 'medium' },
+    { name: 'Constitution of India', priority: 'strong' },
+  ],
+  'Sem 6': [
+    { name: 'Computer Networks (CN)', priority: 'medium' },
+    { name: 'Software Engineering', priority: 'strong' },
+    { name: 'Software Project Management', priority: 'medium' },
+    { name: 'Big Data / Machine Learning', priority: 'weak' },
+    { name: 'Cloud Computing', priority: 'medium' },
+  ],
+  'Sem 7': [
+    { name: 'Artificial Intelligence', priority: 'medium' },
+    { name: 'Cryptography & Network Security', priority: 'weak' },
+    { name: 'Distributed Systems', priority: 'weak' },
+  ],
+  'Sem 8': [
+    { name: 'Project & Viva Prep', priority: 'medium' },
+    { name: 'Rural Development / Open Elective', priority: 'strong' },
+  ],
+}
+
+const BACKLOG_QUICK_ADDS = [
+  'Mathematics I (M1)',
+  'Mathematics II (M2)',
+  'Physics',
+  'Basic Electrical (BEE)',
+  'C Programming (PPS)',
 ]
+
+function normalizeSemester(raw?: string | null): string {
+  const s = String(raw || '')
+  const m = s.match(/([1-8])/)
+  return m ? `Sem ${m[1]}` : 'Sem 3'
+}
 
 export default function ExamRescueModal({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate()
-  const { registerCustomGoal } = useApp()
+  const { registerCustomGoal, profile, updateProfile } = useApp()
 
+  const initialSem = normalizeSemester(profile?.semester)
   const [university, setUniversity] = useState('AKTU')
   const [course, setCourse] = useState('B.Tech CSE')
+  const [semester, setSemester] = useState(initialSem)
   const [totalDays, setTotalDays] = useState(10)
   const [dailyStudyHours, setDailyStudyHours] = useState(6)
   const [targetMarks, setTargetMarks] = useState(48)
-  const [subjects, setSubjects] = useState(DEFAULT_SUBJECTS)
+  const [subjects, setSubjects] = useState<SubjectEntry[]>(() => SEMESTER_PRESETS[initialSem] || SEMESTER_PRESETS['Sem 3'])
   const [newSubject, setNewSubject] = useState('')
+  const [newBacklog, setNewBacklog] = useState('')
 
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -41,42 +112,70 @@ export default function ExamRescueModal({ onClose }: { onClose: () => void }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
-  function addSubject() {
-    const clean = newSubject.trim()
-    if (clean.length < 2 || subjects.length >= 10) return
+  function switchSemester(nextSem: string) {
     sound.playPop()
-    setSubjects((prev) => [...prev, { name: clean, priority: 'medium' }])
-    setNewSubject('')
+    setSemester(nextSem)
+    const preset = SEMESTER_PRESETS[nextSem] || []
+    const existingBacklogs = subjects.filter((s) => s.isBacklog)
+    setSubjects([...preset, ...existingBacklogs].slice(0, 10))
+    void updateProfile({ semester: nextSem })
   }
 
-  function updatePriority(idx: number, priority: 'weak' | 'medium' | 'strong') {
+  function addSubject(name?: string, isBacklog = false) {
+    const clean = (name ?? (isBacklog ? newBacklog : newSubject)).trim()
+    if (clean.length < 2 || subjects.length >= 10) return
+    if (subjects.some((s) => s.name.toLowerCase() === clean.toLowerCase())) return
+    sound.playPop()
+    setSubjects((prev) => [
+      ...prev,
+      { name: clean, priority: isBacklog ? 'weak' : 'medium', isBacklog },
+    ])
+    if (isBacklog) setNewBacklog('')
+    else setNewSubject('')
+  }
+
+  function updatePriority(idx: number, priority: Priority) {
     sound.playPop()
     setSubjects((prev) => prev.map((s, i) => (i === idx ? { ...s, priority } : s)))
   }
 
+  function toggleBacklog(idx: number) {
+    sound.playPop()
+    setSubjects((prev) =>
+      prev.map((s, i) =>
+        i === idx
+          ? { ...s, isBacklog: !s.isBacklog, priority: !s.isBacklog ? 'weak' : s.priority }
+          : s
+      )
+    )
+  }
+
   function removeSubject(idx: number) {
-    if (subjects.length <= 1) return
     sound.playPop()
     setSubjects((prev) => prev.filter((_, i) => i !== idx))
   }
 
   async function runRescue(saveAsGoal: boolean) {
     if (subjects.length === 0) {
-      setError('Add at least 1 subject.')
+      setError('Add at least 1 subject or backlog paper.')
       return
     }
     setError('')
     setBusy(true)
     sound.playPop()
     try {
+      const payloadSubjects = subjects.map((s) => ({
+        name: s.isBacklog ? `${s.name} [BACKLOG]` : s.name,
+        priority: s.isBacklog ? 'weak' : s.priority,
+      }))
       const res = await api.generateExamRescue({
         university: university.trim() || 'AKTU',
-        course: course.trim() || 'B.Tech CSE',
+        course: `${course.trim() || 'B.Tech CSE'} · ${semester}`,
         totalDays,
         dailyStudyHours,
         targetMarks,
         saveAsGoal,
-        subjects,
+        subjects: payloadSubjects,
       })
       if (res?.success && res.data?.rescuePlan) {
         setPlan(res.data.rescuePlan)
@@ -115,13 +214,13 @@ export default function ExamRescueModal({ onClose }: { onClose: () => void }) {
           <div>
             <div className="mono text-[10.5px] font-bold uppercase tracking-wider text-amber-400 inline-flex items-center gap-1.5">
               <span className="material-symbols-outlined text-[15px]">bolt</span>
-              <span>Pareto 80/20 Rule · High-Yield Exam Rescue</span>
+              <span>Pareto 80/20 Rule · {semester} + Backlogs</span>
             </div>
             <h2 className="font-display text-xl font-bold text-[var(--on-surface)] m-0 mt-0.5">
               {totalDays} Days · {subjects.length} Subjects → Target {targetMarks}/70 Marks
             </h2>
             <p className="text-xs text-[var(--on-surface-dim)] m-0 mt-1">
-              Cuts every subject down to the top ~20% repeated PYQ topics that typically cover ~80% of passing &amp; merit marks—plus explicitly shows what to skip.
+              Pick your semester to auto-load subjects, add any back/backlog paper (gets top priority hours), and customize everything freely.
             </p>
           </div>
           <button
@@ -135,6 +234,27 @@ export default function ExamRescueModal({ onClose }: { onClose: () => void }) {
 
         {!plan ? (
           <div className="flex flex-col gap-4">
+            {/* Semester Selector Pills */}
+            <div className="flex flex-col gap-1.5">
+              <span className="text-[11px] font-semibold text-[var(--on-surface)]">Your Semester</span>
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                {Object.keys(SEMESTER_PRESETS).map((sem) => (
+                  <button
+                    key={sem}
+                    type="button"
+                    onClick={() => switchSemester(sem)}
+                    className={`shrink-0 px-3 py-1.5 rounded-lg border mono text-[11px] font-bold cursor-pointer transition-colors ${
+                      semester === sem
+                        ? 'border-[var(--border-bright)] bg-[var(--primary-bg)] text-[var(--primary)]'
+                        : 'border-[var(--border)] bg-[var(--surface-mid)] text-[var(--on-surface-dim)]'
+                    }`}
+                  >
+                    {sem}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
               <label className="flex flex-col gap-1">
                 <span className="text-[11px] font-semibold text-[var(--on-surface)]">University</span>
@@ -190,21 +310,55 @@ export default function ExamRescueModal({ onClose }: { onClose: () => void }) {
               />
             </label>
 
-            {/* Subjects Priority List */}
+            {/* Subjects & Backlogs List */}
             <div className="flex flex-col gap-2">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
                 <span className="text-xs font-bold text-[var(--on-surface)]">
-                  Subjects ({subjects.length}/10) — Weak gets +35% more hours
+                  Subjects &amp; Backlogs ({subjects.length}/10) — Weak / Back gets +35% hours
                 </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playPop()
+                    setSubjects([])
+                  }}
+                  className="mono text-[10.5px] font-semibold text-[var(--on-surface-dim)] hover:text-[var(--error)] bg-transparent border-0 cursor-pointer"
+                >
+                  Clear all
+                </button>
               </div>
+
               <div className="flex flex-col gap-1.5 max-h-56 overflow-y-auto pr-1">
                 {subjects.map((sub, i) => (
                   <div
                     key={`${sub.name}-${i}`}
-                    className="p-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface-mid)]/75 flex items-center justify-between gap-2"
+                    className={`p-2.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
+                      sub.isBacklog
+                        ? 'border-rose-400/50 bg-rose-500/10'
+                        : 'border-[var(--border)] bg-[var(--surface-mid)]/75'
+                    }`}
                   >
-                    <span className="text-xs font-semibold text-[var(--on-surface)] truncate flex-1">{sub.name}</span>
-                    <div className="flex items-center gap-1 shrink-0">
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                      {sub.isBacklog && (
+                        <span className="shrink-0 mono text-[9.5px] font-bold px-1.5 py-0.5 rounded bg-rose-500/25 text-rose-200 border border-rose-400/40">
+                          BACK
+                        </span>
+                      )}
+                      <span className="text-xs font-semibold text-[var(--on-surface)] truncate">{sub.name}</span>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() => toggleBacklog(i)}
+                        className={`px-2 py-0.5 rounded-md mono text-[10px] font-bold border cursor-pointer ${
+                          sub.isBacklog
+                            ? 'bg-rose-500/30 text-rose-100 border-rose-400/50'
+                            : 'bg-transparent text-[var(--on-surface-dim)] border-[var(--border)]'
+                        }`}
+                        title="Toggle Back / Backlog paper"
+                      >
+                        Back
+                      </button>
                       {(['weak', 'medium', 'strong'] as const).map((p) => (
                         <button
                           key={p}
@@ -235,6 +389,7 @@ export default function ExamRescueModal({ onClose }: { onClose: () => void }) {
                 ))}
               </div>
 
+              {/* Add Regular Subject */}
               <div className="flex gap-2 mt-1">
                 <input
                   value={newSubject}
@@ -242,15 +397,52 @@ export default function ExamRescueModal({ onClose }: { onClose: () => void }) {
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') {
                       e.preventDefault()
-                      addSubject()
+                      addSubject(undefined, false)
                     }
                   }}
-                  placeholder="Add another subject (e.g., Compiler Design, Discrete Math)..."
+                  placeholder="Add custom subject (e.g., M4, DSTL, COA, Python, TC, DS)..."
                   className="sp-input flex-1 px-3 py-2 text-xs rounded-xl"
                 />
-                <button type="button" onClick={addSubject} className="sp-btn-secondary px-3.5 py-2 text-xs font-semibold cursor-pointer">
-                  + Add
+                <button type="button" onClick={() => addSubject(undefined, false)} className="sp-btn-secondary px-3.5 py-2 text-xs font-semibold cursor-pointer shrink-0">
+                  + Subject
                 </button>
+              </div>
+
+              {/* Dedicated Back / Backlog Paper Box */}
+              <div className="p-3 rounded-xl border border-rose-400/35 bg-rose-500/8 flex flex-col gap-2">
+                <div className="text-[11px] font-bold text-rose-300 flex items-center gap-1.5">
+                  <span className="material-symbols-outlined text-[15px]">replay</span>
+                  <span>Have a Back / Backlog Paper? Add it here (gets top priority)</span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {BACKLOG_QUICK_ADDS.map((b) => (
+                    <button
+                      key={b}
+                      type="button"
+                      onClick={() => addSubject(b, true)}
+                      className="px-2 py-1 rounded-full border border-rose-400/35 bg-rose-500/15 hover:bg-rose-500/25 mono text-[10px] font-semibold text-rose-200 cursor-pointer"
+                    >
+                      + {b}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    value={newBacklog}
+                    onChange={(e) => setNewBacklog(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault()
+                        addSubject(undefined, true)
+                      }
+                    }}
+                    placeholder="Or type any backlog subject..."
+                    className="sp-input flex-1 px-3 py-1.5 text-xs rounded-xl"
+                  />
+                  <button type="button" onClick={() => addSubject(undefined, true)} className="sp-btn-secondary px-3 py-1.5 text-xs font-semibold cursor-pointer shrink-0 border-rose-400/40 text-rose-200">
+                    + Add Back
+                  </button>
+                </div>
               </div>
             </div>
 
