@@ -43,27 +43,55 @@ export default function Navbar({ onOpenCommand } = {}) {
     location.pathname === '/dashboard' ? 'My week' :
     location.pathname === '/roadmap' ? 'My Roadmap' :
     location.pathname === '/goals' ? 'Career Targets' :
+    location.pathname === '/practice' ? 'Practice' :
+    location.pathname === '/leaderboard' ? 'Leaderboard' :
+    location.pathname === '/resume' ? 'Resume AI' :
+    location.pathname === '/algorithms' ? 'Algo Playground' :
     location.pathname === '/interview' ? 'Mock Interview' :
     location.pathname === '/admin' ? 'Live Telemetry' :
     location.pathname === '/assistant' ? 'Study guide' :
     location.pathname === '/how-it-works' ? 'Documentation' :
     location.pathname === '/profile' ? 'Profile & Settings' : 'SmartPrep'
 
+  const showBackButton = location.pathname !== '/' && location.pathname !== '/dashboard'
+
+  function handleBack() {
+    sound.playPop()
+    if (window.history.state && typeof window.history.state.idx === 'number' && window.history.state.idx > 0) {
+      navigate(-1)
+    } else {
+      navigate('/dashboard')
+    }
+  }
+
   return (
     <header className="fixed top-0 inset-x-0 h-16 z-50 bg-[var(--surface)]/80 backdrop-blur-xl border-b border-[var(--border)] px-2.5 sm:px-6 shadow-[0_8px_30px_-18px_var(--primary-glow)]">
       <div className="h-full max-w-7xl mx-auto flex items-center justify-between gap-1.5 sm:gap-3 min-w-0">
-        {/* Brand — taps return cleanly to Landing Page */}
-        <button
-          type="button"
-          onClick={() => {
-            sound.playPop()
-            navigate('/')
-          }}
-          title="Go to SmartPrep Landing Page"
-          className="flex items-center cursor-pointer min-w-0 shrink overflow-hidden text-left"
-        >
-          <BrandLogo size={30} subtitle={pageTitle} compact className="min-w-0" />
-        </button>
+        {/* Back Button + Brand */}
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 shrink overflow-hidden">
+          {showBackButton && (
+            <button
+              type="button"
+              onClick={handleBack}
+              aria-label="Go back"
+              title="Go back"
+              className="w-8 h-8 shrink-0 rounded-lg border border-[var(--border)] bg-[var(--surface-mid)] hover:border-[var(--border-bright)] flex items-center justify-center text-[var(--on-surface)] transition-colors cursor-pointer"
+            >
+              <span className="material-symbols-outlined text-[18px]">arrow_back</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              sound.playPop()
+              navigate('/')
+            }}
+            title="Go to SmartPrep Landing Page"
+            className="flex items-center cursor-pointer min-w-0 shrink overflow-hidden text-left"
+          >
+            <BrandLogo size={30} subtitle={pageTitle} compact className="min-w-0" />
+          </button>
+        </div>
 
         {/* Right Controls */}
         <div className="flex items-center gap-1 sm:gap-2 shrink-0">
