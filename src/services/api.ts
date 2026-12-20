@@ -588,6 +588,27 @@ class ApiClient {
     })
   }
 
+  async generateExamRescue(payload: {
+    university: string
+    course: string
+    totalDays: number
+    dailyStudyHours: number
+    targetMarks: number
+    saveAsGoal?: boolean
+    subjects: Array<{ name: string; priority: 'weak' | 'medium' | 'strong' }>
+  }) {
+    return this.request<{
+      rescuePlan: any
+      saved?: boolean
+      goal?: Goal
+      progress?: Progress
+      xpAwarded?: number
+    }>('/custom-goals/exam-rescue', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }, true, 45000)
+  }
+
   // ============================================
   // ROADMAP
   // ============================================

@@ -5,12 +5,14 @@ import { GOALS as MOCK_GOALS } from '../data/mockData'
 import { sound } from '../utils/sound'
 
 const CustomGoalBuilderModal = lazy(() => import('../components/CustomGoalBuilderModal'))
+const ExamRescueModal = lazy(() => import('../components/ExamRescueModal'))
 
 const FILTERS = ['All paths', 'University exams', 'My custom paths', 'Beginner friendly', 'Software roles', 'Data & AI']
 
 export default function Goals() {
   const { goals } = useApp()
   const [builderMode, setBuilderMode] = useState(null) // null | 'CUSTOM' | 'UNIVERSITY_EXAM'
+  const [showRescue, setShowRescue] = useState(false)
   const [filter, setFilter] = useState('All paths')
 
   const sourceGoals = Array.isArray(goals) && goals.length > 0 ? goals : MOCK_GOALS
@@ -31,6 +33,11 @@ export default function Goals() {
       {builderMode && (
         <Suspense fallback={null}>
           <CustomGoalBuilderModal initialMode={builderMode} onClose={() => setBuilderMode(null)} />
+        </Suspense>
+      )}
+      {showRescue && (
+        <Suspense fallback={null}>
+          <ExamRescueModal onClose={() => setShowRescue(false)} />
         </Suspense>
       )}
 
@@ -61,6 +68,17 @@ export default function Goals() {
             >
               <span className="material-symbols-outlined text-[18px] text-[var(--primary)]">school</span>
               <span>University Exam Mode</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                sound.playPop()
+                setShowRescue(true)
+              }}
+              className="sp-btn-secondary px-4 py-2.5 text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer border-amber-400/40"
+            >
+              <span className="material-symbols-outlined text-[18px] text-amber-400">bolt</span>
+              <span>80/20 Exam Rescue</span>
             </button>
           </div>
         </div>

@@ -18,6 +18,7 @@ import {
   parseYouTubePlaylistId,
   DailyPlanPayload,
 } from '../services/playlist-engine.js'
+import { generateExamRescuePlan } from '../services/exam-rescue.js'
 import type { StudentContext } from '../services/mentor-agent.js'
 
 const router = Router()
@@ -462,6 +463,196 @@ router.patch('/:goalId/day-progress', validateBody(dayProgressSchema), asyncHand
       xpAwarded,
     })
   )
+}))
+
+// ============================================
+// 80/20 MULTI-SUBJECT EXAM RESCUE PLANNER
+// ============================================
+
+const examRescueSchema = z.object({
+  university: z.string().trim().min(2).max(100).optional().default('AKTU'),
+  course: z.string().trim().min(2).max(100).optional().default('B.Tech CSE'),
+  totalDays: z.coerce.number().int().min(1).max(60).default(10),
+  dailyStudyHours: z.coerce.number().min(1).max(14).default(6),
+  targetMarks: z.coerce.number().int().min(28).max(68).default(48),
+  saveAsGoal: z.boolean().optional().default(false),
+  subjects: z
+    .array(
+      z.object({
+        name: z.string().trim().min(2).max(100),
+        priority: z.enum(['weak', 'medium', 'strong']).optional().default('medium'),
+      })
+    )
+    .min(1, 'Add at least 1 subject')
+    .max(10, 'Maximum 10 subjects per rescue plan'),
+})
+
+router.post('/exam-rescue', validateBody(examRescueSchema), asyncHandler(async (req: Request, res: Response) => {
+  if (!req.userId) {
+    res.status(HttpStatus.UNAUTHORIZED).json(
+      createErrorResponse(ErrorCodes.UNAUTHORIZED, 'Authentication required', HttpStatus.UNAUTHORIZED)
+    )
+    return
+  }
+
+  const aiLimit = await checkDistributedLimit('ai', req.userId, 40, '1 h')
+  if (!aiLimit.success) {
+    res.status(HttpStatus.TOO_MANY_REQUESTS).json(
+      createErrorResponse(ErrorCodes.RATE_LIMITED, 'Hourly AI limit reached. Try again later.', HttpStatus.TOO_MANY_REQUESTS)
+    )
+    return
+  }
+
+  const { university, course, totalDays, dailyStudyHours, targetMarks, subjects, saveAsGoal } = req.body
+  const student = await buildLightStudentContext(req.userId)
+
+  const rescuePlan = await generateExamRescuePlan({
+    university,
+    course,
+    totalDays,
+    dailyStudyHours,
+    targetMarks,
+    subjects,
+    student,
+  })
+
+  if (!saveAsGoal) {
+    res.json(successResponse({ rescuePlan }))
+    return
+  }
+
+  // Persist as a single user-scoped University Exam Crunch Goal with Day 1..N dailyPlan
+  const existingCustomCount = await prisma.goal.count({ where: { createdByUserId: req.userId } })
+  if (existingCustomCount >= 20) {
+    res.json(successResponse({ rescuePlan, saved: false, message: 'Limit of 20 custom goals reached; plan returned without saving.' }))
+    return
+  }
+
+  const goalId = `exam-rescue-${crypto.randomBytes(4).toString('hex')}`
+  const title = `${university.toUpperCase()} 80/20 Rescue (${subjects.length} Subjects · ${totalDays}d)`
+  const examDate = new Date(Date.now() + totalDays * 24 * 60 * 60 * 1000)
+
+  const dailyPlan: DailyPlanPayload = {
+    kind: 'UNIVERSITY_EXAM',
+    playlistUrl: rescuePlan.subjects[0]?.recommendedPlaylist?.url || null,
+    playlistTitle: `80/20 High-Yield Plan — Target ${targetMarks}/70`,
+    channelName: `${university.toUpperCase()} Exam Rescue`,
+    totalLectures: rescuePlan.subjects.reduce((sum, s) => sum + s.mustDoTopics.length, 0),
+    totalHours: rescuePlan.totalAvailableHours,
+    examDate: examDate.toISOString().slice(0, 10),
+    daysAvailable: totalDays,
+    dailyTargetMinutes: Math.round(dailyStudyHours * 60),
+    recommendedDailyMinutes: Math.round(dailyStudyHours * 60),
+    paceWarning: null,
+    generatedAt: rescuePlan.generatedAt,
+    userPacingFactor: 1.0,
+    completedDays: [],
+    completedLectureIds: [],
+    revisionCompletedDays: [],
+    days: rescuePlan.days.map((d) => ({
+      day: d.day,
+      label: d.label,
+      unitOrStageTitle: d.subjects.map((s) => s.name).join(' + '),
+      isRevisionDay: d.isRevisionDay,
+      watchMinutes: Math.round(d.subjects.reduce((sum, s) => sum + s.minutes, 0) * 0.6),
+      practiceMinutes: Math.round(d.subjects.reduce((sum, s) => sum + s.minutes, 0) * 0.25),
+      revisionMinutes: Math.round(d.subjects.reduce((sum, s) => sum + s.minutes, 0) * 0.15),
+      lectures: d.subjects.map((s, si) => {
+        const sp = rescuePlan.subjects.find((p) => p.name === s.name)
+        return {
+          index: si + 1,
+          videoId: `r-d${d.day}-${si}`,
+          title: `${s.name}: ${s.focusTopics.join(' · ').slice(0, 110)}`,
+          url: sp?.recommendedPlaylist?.url || `https://www.youtube.com/results?search_query=${encodeURIComponent(`${s.name} ${university} one shot`)}`,
+          durationMinutes: s.minutes,
+        }
+      }),
+      practiceQuestions: d.subjects.map((s, si) => ({
+        id: `rd${d.day}-q${si}`,
+        title: `${s.name} — ${s.action}: ${s.focusTopics[0] || s.name}`,
+        topic: s.name,
+        kind: d.isRevisionDay ? 'long-10m' : 'short-2m',
+      })),
+      revisionPrompts: d.day === 1 ? [] : [`Quick 10m recall of yesterday's high-yield topics before starting Day ${d.day}.`],
+    })),
+  }
+
+  const created = await prisma.$transaction(async (tx) => {
+    const goal = await tx.goal.create({
+      data: {
+        id: goalId,
+        title: title.slice(0, 120),
+        subtitle: `Target ${targetMarks}/70 · ${totalDays}d × ${dailyStudyHours}h/day`,
+        icon: 'bolt',
+        description: `80/20 high-yield exam rescue cutting ${subjects.length} subjects down to top repeated topics for ${targetMarks}/70 marks.`,
+        duration: `${totalDays} days`,
+        stagesCount: rescuePlan.subjects.length,
+        difficulty: 'INTERMEDIATE',
+        implemented: true,
+        order: 98,
+        createdByUserId: req.userId!,
+        kind: 'UNIVERSITY_EXAM',
+        university,
+        course,
+        examDate,
+        playlistUrl: dailyPlan.playlistUrl,
+        playlistTitle: dailyPlan.playlistTitle,
+        dailyPlan: dailyPlan as any,
+        stages: {
+          create: rescuePlan.subjects.map((sp, idx) => ({
+            id: `${goalId}-stage-${idx + 1}`,
+            stageNumber: idx + 1,
+            code: `SUBJ-0${idx + 1}`,
+            title: `${sp.name} (${sp.allocatedHours}h · ${sp.estimatedMarksCoverage})`,
+            subtitle: `${sp.priority.toUpperCase()} priority · Skip ${sp.skipForNow.length} low-ROI topics`,
+            topics: sp.mustDoTopics.map((t) => `${t.unit}: ${t.topic} (${t.expectedMarks}m)`),
+            resources: sp.recommendedPlaylist ? [{ type: 'video', title: sp.recommendedPlaylist.title, url: sp.recommendedPlaylist.url }] : [],
+            outcome: `Cover ${sp.estimatedMarksCoverage} marks in ~${sp.allocatedHours} hours`,
+            todayFocus: sp.mustDoTopics[0]?.topic || sp.name,
+            todayDescription: `Skip for now: ${sp.skipForNow.join('; ') || 'Low-frequency theory'}`,
+            estimatedMinutes: sp.allocatedMinutes,
+            estimatedHours: sp.allocatedHours,
+            order: idx + 1,
+          })),
+        },
+      },
+      include: { stages: { orderBy: { stageNumber: 'asc' } } },
+    })
+
+    const progress = await tx.progress.upsert({
+      where: { userId_goalId: { userId: req.userId!, goalId: goal.id } },
+      update: {},
+      create: {
+        userId: req.userId!,
+        goalId: goal.id,
+        currentStageId: goal.stages[0]?.id || null,
+        completedStages: [],
+        overallPercent: 0,
+        weeklyHours: 0,
+        weeklyTarget: Math.round(dailyStudyHours * 7),
+        streak: student.streak || 0,
+        bestStreak: student.streak || 0,
+        masteredTopics: [],
+      },
+      include: { goal: true, currentStage: true },
+    })
+
+    await tx.profile.upsert({
+      where: { userId: req.userId! },
+      update: { currentGoalId: goal.id },
+      create: { userId: req.userId!, currentGoalId: goal.id, dailyStudyHours: Math.round(dailyStudyHours) },
+    })
+
+    await tx.gamification.upsert({
+      where: { userId: req.userId! },
+      update: { xp: { increment: 35 } },
+      create: { userId: req.userId!, xp: 35, solvedCount: 0, streak: 1, bestStreak: 1, badges: [] },
+    })
+
+    return { goal, progress }
+  })
+
+  res.json(successResponse({ rescuePlan, saved: true, goal: created.goal, progress: created.progress, xpAwarded: 35 }))
 }))
 
 // ============================================
